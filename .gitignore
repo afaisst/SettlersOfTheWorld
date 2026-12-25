@@ -1,5 +1,9 @@
 # Only the game itself goes to GitHub: index.html, help.html, css/, src/,
-# vendor/, docs/, serve.py, start.command, README.md.
+# vendor/, docs/, multiplayer/, serve.py, start.command, start_wifi_game.*,
+# README.md.
+
+# Games over WiFi, saved on the host computer
+multiplayer/saved/
 
 # Working folders (screenshots, scratch, files waiting to be deleted)
 Claude outputs/

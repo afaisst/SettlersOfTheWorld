@@ -123,7 +123,10 @@ export class Game {
   get player() { return this.players[this.current]; }
 
   // ---------- save / load ----------
-  /** Plain JSON snapshot of everything needed to continue the game (not the undo history). */
+  /**
+   * Plain JSON snapshot of everything needed to continue the game. The undo history is not part of it,
+   * except during setup: there it also says what the player has already placed this turn.
+   */
   serialize() {
     return {
       players: this.players.map((p) => ({ id: p.id, name: p.name, supply: { ...p.supply }, stock: JSON.parse(JSON.stringify(p.stock)) })),
@@ -131,7 +134,8 @@ export class Game {
       round: this.round, turn: this.turn, rolled: this.rolled, longestRoad: this.longestRoad,
       weather: [...this.weather], settlements: [...this.settlements], roads: [...this.roads],
       ships: [...this.ships.values()], nextShip: this.nextShip, offers: this.offers, revealed: [...this.revealed],
-      tornados: this.tornados, winPoints: this.winPoints, weatherLevel: this.weatherLevel,
+      tornados: this.tornados, winPoints: this.winPoints, weatherLevel: this.weatherLevel, winner: this.winner?.id ?? null,
+      placed: this.phase !== 'setup' ? [] : this.history.map((h) => ({ tool: h.tool, id: h.id, player: h.player, paid: {}, gained: h.gained, prevLongest: h.prevLongest })),
     };
   }
 
@@ -140,18 +144,24 @@ export class Game {
     // older saves: the 4th colour used to be orange
     data = JSON.parse(JSON.stringify(data).replace(/"orange"/g, '"purple"'));
     const g = new Game(data.players.map((p) => ({ id: p.id, name: p.name })), world, graph, seed);
-    data.players.forEach((d, i) => { const p = g.players[i]; p.supply = { ...SUPPLY, ...d.supply }; p.stock = d.stock; });
-    Object.assign(g, {
+    g.adopt(data);
+    if (!data.tornados && data.tornado) g.tornados = [{ id: 1, ci: data.tornado.ci }]; // older saves
+    return g;
+  }
+
+  /** Take over a serialize() snapshot of this same game (used by restore and for the moves of other computers). */
+  adopt(data) {
+    data.players.forEach((d, i) => { const p = this.players[i]; p.supply = { ...SUPPLY, ...d.supply }; p.stock = d.stock; });
+    Object.assign(this, {
       phase: data.phase, setupOrder: data.setupOrder, setupStep: data.setupStep, current: data.current,
       round: data.round, turn: data.turn ?? 1, rolled: data.rolled, longestRoad: data.longestRoad,
       weather: new Map(data.weather), settlements: new Map(data.settlements), roads: new Map(data.roads),
       ships: new Map(data.ships.map((s) => [s.id, s])), nextShip: data.nextShip, offers: data.offers, revealed: new Set(data.revealed),
+      history: (data.placed ?? []).map((h) => ({ ...h })), winner: this.playerById(data.winner) ?? null,
     });
-    if (data.winPoints) g.winPoints = data.winPoints;
-    if (WEATHER_LEVELS[data.weatherLevel] != null) g.weatherLevel = data.weatherLevel;
-    if (data.tornados) g.tornados = data.tornados;
-    else if (data.tornado) g.tornados = [{ id: 1, ci: data.tornado.ci }]; // older saves
-    return g;
+    if (data.winPoints) this.winPoints = data.winPoints;
+    if (WEATHER_LEVELS[data.weatherLevel] != null) this.weatherLevel = data.weatherLevel;
+    if (data.tornados) this.tornados = data.tornados;
   }
   stockOf(pid, island = 0) { const p = this.playerById(pid); return (p.stock[island] ??= emptyRes()); }
   islandName(id) { return this.islands.find((i) => i.id === id)?.name ?? t('Island'); }

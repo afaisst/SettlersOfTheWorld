@@ -1,8 +1,8 @@
-// Start menu: island preview (rendered live behind the card), player list with
-// settlement names and colours, Play button.
+// Start menu: the tabs "Same computer" and "Over WiFi", the players of a game on this computer, the world
+// and its rules (used by both tabs), Play button. The players of a WiFi game are in net/lobby.js.
 
 import { PLAYERS } from '../pieces/pieces.js';
-import { townIcon, diceIcon } from './icons.js';
+import { townIcon, diceIcon, screenIcon, wifiIcon } from './icons.js';
 import { applyMenuBackground } from './menuBackground.js';
 import { WIN_POINTS, WIN_RANGE, WEATHER_LEVELS, WEATHER_DEFAULT } from './game.js';
 import { t, tr, lang, LANGS, setLang } from '../i18n.js';
@@ -17,10 +17,11 @@ const NAME_POOL = [
   'Willowmere', 'Pebblecombe', 'Foxglove', 'Mossy Hollow', 'Bramblegate', 'Clover Hill', 'Duckford',
   'Applecross', 'Larkspur', 'Rosehip Bay', 'Mapleton', 'Puddleby', 'Sunnydale',
 ];
-const COLORS = Object.keys(PLAYERS); // red, blue, white, purple
+export const COLORS = Object.keys(PLAYERS); // red, blue, white, purple
 
 export class Menu {
-  constructor({ onShuffle, onPlay, onWorkshop, onQuality, onWorld, onContinue, quality }) {
+  /** onOptions: anything about the world or its rules has changed. onMode: another tab was chosen. */
+  constructor({ onShuffle, onPlay, onWorkshop, onQuality, onWorld, onContinue, onOptions, onMode, quality }) {
     this.el = document.getElementById('menu');
     applyMenuBackground(this.el); // static illustration instead of the live 3D view
     this.list = document.getElementById('playerList');
@@ -42,7 +43,16 @@ export class Menu {
     ls.innerHTML = Object.entries(LANGS).map(([k, name]) => `<button type="button" data-lang="${k}" class="${k === lang ? 'on' : ''}">${flags[k]}${name}</button>`).join('');
     ls.querySelectorAll('button').forEach((b) => { b.onclick = () => setLang(b.dataset.lang); });
 
-    document.getElementById('shuffleMap').onclick = () => onShuffle();
+    // tabs
+    this.mode = 'local';
+    this._onMode = onMode;
+    document.querySelectorAll('#modeTabs button').forEach((b) => {
+      b.querySelector('.tab-icon').innerHTML = b.dataset.mode === 'wifi' ? wifiIcon() : screenIcon();
+      b.onclick = () => this.setMode(b.dataset.mode);
+    });
+    this.setMode('local');
+
+    document.getElementById('shuffleMap').onclick = () => { onShuffle(); onOptions?.(); };
     document.getElementById('continueBtn').onclick = () => onContinue?.();
     this.refreshSave();
     // world options: number of islands (1 = just the main island) and their size
@@ -54,6 +64,7 @@ export class Menu {
       try { localStorage.setItem('sotw-world', JSON.stringify(this.world)); } catch { /* ignore */ }
       this.renderWorld();
       onWorld?.({ ...this.world });
+      onOptions?.();
     };
     document.getElementById('islandsDown').onclick = () => setWorld({ islands: this.world.islands - 1 });
     document.getElementById('islandsUp').onclick = () => setWorld({ islands: this.world.islands + 1 });
@@ -80,6 +91,7 @@ export class Menu {
       this.weatherLevel = levels[+slider.value];
       try { localStorage.setItem('sotw-weather', this.weatherLevel); } catch { /* ignore */ }
       showWeather();
+      onOptions?.();
     };
     document.querySelectorAll('#weatherLabels span').forEach((s) => { s.onclick = () => { slider.value = levels.indexOf(s.dataset.level); slider.oninput(); }; });
     showWeather();
@@ -93,14 +105,25 @@ export class Menu {
       document.getElementById('winDown').disabled = this.winPoints <= WIN_RANGE[0];
       document.getElementById('winUp').disabled = this.winPoints >= WIN_RANGE[1];
     };
-    document.getElementById('winDown').onclick = () => setWin(this.winPoints - 1);
-    document.getElementById('winUp').onclick = () => setWin(this.winPoints + 1);
+    document.getElementById('winDown').onclick = () => { setWin(this.winPoints - 1); onOptions?.(); };
+    document.getElementById('winUp').onclick = () => { setWin(this.winPoints + 1); onOptions?.(); };
     setWin(this.winPoints);
     document.getElementById('openWorkshop').onclick = (e) => { e.preventDefault(); onWorkshop(); };
     const q = document.getElementById('menuQuality');
     q.value = quality;
     q.onchange = () => onQuality(q.value);
     this.render();
+  }
+
+  /** Choose a tab: 'local' (same computer) or 'wifi'. */
+  setMode(mode) {
+    this.mode = mode;
+    this.el.dataset.mode = mode;
+    document.querySelectorAll('#modeTabs button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.mode === mode);
+      b.setAttribute('aria-selected', b.dataset.mode === mode);
+    });
+    this._onMode?.(mode);
   }
 
   setSeed(seed) { document.getElementById('mapSeed').textContent = t('World no. {n}', { n: seed }); }
@@ -127,6 +150,8 @@ export class Menu {
   }
   show() { this.el.hidden = false; }
   hide() { this.el.hidden = true; }
+
+  randomName() { return this._pool[Math.floor(Math.random() * this._pool.length)]; }
 
   freshName() {
     const used = new Set(this.players.map((p) => p.name));

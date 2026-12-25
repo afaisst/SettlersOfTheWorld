@@ -9,7 +9,7 @@ import {
 } from './game/game.js';
 import { ISLAND_SIZES } from './game/mapgen.js';
 import { applyMenuBackground } from './game/menuBackground.js';
-import { roadIcon, townIcon, cityIcon, diceIcon, shipIcon, giftIcon, pirateIcon, RESOURCE_INFO } from './game/icons.js';
+import { roadIcon, townIcon, cityIcon, diceIcon, shipIcon, giftIcon, pirateIcon, wifiIcon, RESOURCE_INFO } from './game/icons.js';
 import { t, tr, lang, LANGS, setLang, translatePage } from './i18n.js';
 
 const C = '#b8322a'; // icon colour on this page
@@ -28,14 +28,14 @@ const SECTIONS = [
       the target score wins the game. You choose the target in the start menu (<b>Points to win</b>,
       ${WIN_RANGE[0]}–${WIN_RANGE[1]}); the default is <b class="big">${WIN_POINTS} points</b>.</p>
       <p>When someone wins, fireworks go up over all of their towns and cities.</p>
-      <p>2 to 4 players play at one computer, taking turns ("hot seat"), as red, blue, white or purple. At the start of every turn
-      the camera swings to the current player's last view.</p>`, de: `
+      <p>2 to 4 players take turns as red, blue, white or purple, either at one computer ("hot seat") or each on their own
+      (see <a href="#h-wifi">Playing over WiFi</a>). At one computer the camera swings to the current player's last view at the start of every turn.</p>`, de: `
       <p>Baut Dörfer und Burgen, legt Straßen an, segelt zu neuen Inseln — wer zuerst die Zielpunktzahl erreicht,
       gewinnt. Das Ziel wählt ihr im Startmenü (<b>Punkte zum Sieg</b>, ${WIN_RANGE[0]}–${WIN_RANGE[1]});
       voreingestellt sind <b class="big">${WIN_POINTS} Punkte</b>.</p>
       <p>Wer gewinnt, bekommt ein Feuerwerk über all seinen Dörfern und Burgen.</p>
-      <p>2 bis 4 Spieler spielen abwechselnd an einem Computer, als Rot, Blau, Weiß oder Lila. Zu Beginn jedes Zuges
-      schwenkt die Kamera zur letzten Ansicht des Spielers, der dran ist.</p>` }),
+      <p>2 bis 4 Spieler spielen abwechselnd als Rot, Blau, Weiß oder Lila, entweder an einem Computer oder jeder am eigenen
+      (siehe <a href="#h-wifi">Spielen über WLAN</a>). An einem Computer schwenkt die Kamera zu Beginn jedes Zuges zur letzten Ansicht des Spielers, der dran ist.</p>` }),
   },
   {
     id: 'world', title: tr({ en: 'The world', de: 'Die Welt' }), icon: icon(`<svg viewBox="0 0 64 64" class="icon"><polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="#94c45a" stroke="#4a3628" stroke-width="3"/><path d="M20 40 l8-14 8 14z M32 38 l7-12 7 12z" fill="#2f6a32"/></svg>`), html: tr({ en: `
@@ -250,11 +250,42 @@ const SECTIONS = [
       </table>` }),
   },
   {
+    id: 'wifi', title: tr({ en: 'Playing over WiFi', de: 'Spielen über WLAN' }), icon: icon(wifiIcon()), html: tr({ en: `
+      <p>Everybody can play on their own computer in the same WiFi. The rules are the same.</p>
+      <ol>
+        <li>One computer is the <b>host</b>. In the game folder there, double-click <b>start_wifi_game.command</b> (Mac) or <b>start_wifi_game.bat</b> (Windows).
+          This doesn't work from the game's web page: the host needs the downloaded game.</li>
+        <li>The tab <b>Over WiFi</b> in the start menu shows an address. The others open it in their browser. They don't have to install anything.</li>
+        <li>Everybody picks a name and a colour and clicks <b>Join</b>. The host chooses the world and starts the game.</li>
+      </ol>
+      <ul>
+        <li><b>Your own view:</b> move, rotate and zoom the map whenever you like, also while the others play. Nobody else notices.</li>
+        <li><b>Your goods:</b> the resources and the build list always show what is yours. Only the player whose turn it is can build, trade and sail.</li>
+        <li><b>Gifts</b> are answered at the start of your own turn, as always.</li>
+        <li><b>Somebody is away?</b> When it is their turn, the host can click <b>Play this turn for them</b>, or just wait. Whoever opens the address again takes their place back.</li>
+        <li><b>Saving:</b> the host computer saves the game after every move. The host finds it later under <b>Saved games</b>, and everybody gets their place back by name.</li>
+      </ul>`, de: `
+      <p>Jeder kann am eigenen Computer im selben WLAN spielen. Die Regeln sind dieselben.</p>
+      <ol>
+        <li>Ein Computer ist der <b>Gastgeber</b>. Doppelklicke dort im Spielordner auf <b>start_wifi_game.command</b> (Mac) oder <b>start_wifi_game.bat</b> (Windows).
+          Von der Webseite aus geht das nicht: Der Gastgeber braucht das heruntergeladene Spiel.</li>
+        <li>Der Reiter <b>Über WLAN</b> im Startmenü zeigt eine Adresse. Die anderen öffnen sie in ihrem Browser. Sie müssen nichts installieren.</li>
+        <li>Alle wählen Namen und Farbe und klicken auf <b>Mitmachen</b>. Der Gastgeber wählt die Welt und startet das Spiel.</li>
+      </ol>
+      <ul>
+        <li><b>Deine eigene Ansicht:</b> Verschiebe, drehe und zoome die Karte, wann du willst, auch während die anderen spielen. Bei ihnen ändert sich nichts.</li>
+        <li><b>Deine Waren:</b> Rohstoffe und Bauliste zeigen immer, was dir gehört. Bauen, handeln und segeln kann nur, wer am Zug ist.</li>
+        <li><b>Geschenke</b> beantwortest du wie immer zu Beginn deines eigenen Zuges.</li>
+        <li><b>Jemand ist nicht da?</b> Ist er oder sie am Zug, kann der Gastgeber auf <b>Diesen Zug übernehmen</b> klicken oder einfach warten. Wer die Adresse wieder öffnet, bekommt seinen Platz zurück.</li>
+        <li><b>Speichern:</b> Der Computer des Gastgebers speichert nach jedem Zug. Der Gastgeber findet das Spiel später unter <b>Gespeicherte Spiele</b>, und alle bekommen über ihren Namen ihren Platz zurück.</li>
+      </ul>` }),
+  },
+  {
     id: 'menu', title: tr({ en: 'Menu, saving & graphics', de: 'Menü, Speichern & Grafik' }), icon: icon(`<svg viewBox="0 0 64 64" class="icon"><rect x="10" y="8" width="44" height="48" rx="6" fill="#9ae6c4" stroke="#4a3628" stroke-width="3"/><rect x="18" y="8" width="28" height="16" fill="#fff" stroke="#4a3628" stroke-width="3"/><rect x="18" y="34" width="28" height="16" rx="3" fill="#fff8ec"/></svg>`), html: tr({ en: `
       <ul>
         <li>The <b>Menu</b> button (lower left) lets you change the graphics, <b>save</b> the game, open this help (in its own tab, so the game keeps running), or exit.
           Exiting an unsaved game asks whether to save first.</li>
-        <li>There is one save slot in this browser. <b>Continue saved game</b> on the start menu picks it up again.</li>
+        <li>For games on the same computer there is one save slot in this browser. <b>Continue saved game</b> on the start menu picks it up again. Games over WiFi are saved by themselves.</li>
         <li><b>Graphics</b>: High looks best; <b>Fast</b> uses a simpler sea and fewer details for slower computers.</li>
         <li><b>Language</b>: English or German — switch it at the top of the start menu (or of this page).</li>
         <li><b>Debug game</b> (start menu) starts without fog and with 100 of every resource — handy for trying things out.</li>
@@ -262,7 +293,7 @@ const SECTIONS = [
       <ul>
         <li>Mit dem Knopf <b>Menü</b> (unten links) änderst du die Grafik, <b>speicherst</b> das Spiel, öffnest diese Hilfe (in einem eigenen Tab, das Spiel läuft weiter) oder beendest.
           Beim Beenden eines ungespeicherten Spiels wirst du gefragt, ob du vorher speichern willst.</li>
-        <li>Es gibt einen Speicherplatz in diesem Browser. <b>Gespeichertes Spiel fortsetzen</b> im Startmenü macht dort weiter.</li>
+        <li>Für Spiele am gleichen Computer gibt es einen Speicherplatz in diesem Browser. <b>Gespeichertes Spiel fortsetzen</b> im Startmenü macht dort weiter. Spiele über WLAN werden von selbst gespeichert.</li>
         <li><b>Grafik</b>: Hoch sieht am schönsten aus; <b>Schnell</b> nutzt ein einfacheres Meer und weniger Details für langsamere Computer.</li>
         <li><b>Sprache</b>: Englisch oder Deutsch — umschalten oben im Startmenü (oder auf dieser Seite).</li>
         <li><b>Test-Spiel</b> (Startmenü) startet ohne Nebel und mit 100 von jedem Rohstoff — praktisch zum Ausprobieren.</li>

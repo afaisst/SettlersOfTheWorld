@@ -18,8 +18,12 @@ const TOOLS = [
 ];
 
 export class Hud {
-  constructor({ onTool, onRoll, onUndo, onEndTurn, onMenu, onTrade, onOffer, onLoad, onUnload, onSelectShip, onBuildShip, onRob, onRobTarget }) {
-    Object.assign(this, { onTrade, onOffer, onLoad, onUnload, onSelectShip, onBuildShip, onRob, onRobTarget });
+  /**
+   * perspective() -> null when everybody plays on this computer, else whose goods to show (pid), who sits here (me),
+   * whether they may move (acting) and who is away (see NetPlay.perspective)
+   */
+  constructor({ perspective, onHelp, onTool, onRoll, onUndo, onEndTurn, onMenu, onTrade, onOffer, onLoad, onUnload, onSelectShip, onBuildShip, onRob, onRobTarget }) {
+    Object.assign(this, { perspective, onTrade, onOffer, onLoad, onUnload, onSelectShip, onBuildShip, onRob, onRobTarget });
     this.focusIsland = 0;
     this.overlays = document.getElementById('overlays');
     document.getElementById('allResBtn').onclick = () => this._game && this.showAll(this._game);
@@ -30,6 +34,8 @@ export class Hud {
     document.getElementById('undoBtn').onclick = () => onUndo();
     document.getElementById('endTurnBtn').onclick = () => onEndTurn();
     document.getElementById('menuBtn').onclick = () => onMenu();
+    document.getElementById('helpTurnBtn').onclick = () => onHelp(true);
+    document.getElementById('helpBackBtn').onclick = () => onHelp(false);
     window.addEventListener('keydown', (e) => {
       if (this.el.hidden || e.target.tagName === 'INPUT') return;
       const t = TOOLS.find((x) => x.key === e.key.toUpperCase());
@@ -42,10 +48,14 @@ export class Hud {
   show() { this.el.hidden = false; }
   hide() { this.priceTag(null); this.pieceTag(null); this.el.hidden = true; document.getElementById('dice').innerHTML = ''; }
 
+  /** The player whose goods and pieces the HUD shows: the current one or, over WiFi, whoever sits here. */
+  viewer(game) { const v = this.perspective(); return v ? game.playerById(v.pid) : game.player; }
+
   update(game, tool) {
     this.tool = tool;
-    const p = game.player;
-    const col = PLAYERS[p.id].color;
+    const view = this.perspective(), acting = !view || view.acting;
+    const p = this.viewer(game), cur = game.player;
+    const col = PLAYERS[p.id].color, curCol = PLAYERS[cur.id].color;
     document.documentElement.style.setProperty('--pc', col);
 
     this._game = game;
@@ -62,7 +72,7 @@ export class Hud {
       this._resPanel(isl.querySelector('.res-list'), game, fi);
     }
     const note = document.querySelector('#resources .card-note');
-    note.textContent = game.phase === 'setup' ? (game.setupRound === 1 ? T('Your second town will pay out 1 of each resource it touches') : T('This town pays out 1 of each resource it touches'))
+    note.textContent = !acting ? T('You can build and trade on your turn') : game.phase === 'setup' ? (game.setupRound === 1 ? T('Your second town will pay out 1 of each resource it touches') : T('This town pays out 1 of each resource it touches'))
       : !game.rolled ? T('Roll the dice to collect resources')
       : RESOURCES.some((r) => game.canTrade(r)) ? T('Drag {n} of a kind onto another to trade · onto a name to give', { n: BANK_RATE })
       : T('Rolled {n} · drag a resource onto a name to offer it', { n: game.rolled.sum });
@@ -73,7 +83,7 @@ export class Hud {
     list.innerHTML = '';
     for (const t of TOOLS) {
       const left = p.supply[t.id];
-      const spots = game.validSpots(t.id, p.id).length;
+      const spots = acting ? game.validSpots(t.id, p.id).length : 0;
       const b = document.createElement('button');
       b.className = `build-btn ${tool === t.id ? 'on' : ''}`;
       b.title = `${t.label} (${t.key})`;
@@ -92,9 +102,9 @@ export class Hud {
       b.className = 'build-btn ship-info';
       const st = p.stock[this.focusIsland] ?? p.resources;
       // lit only when a ship can be built right now (a harbour, a ship left, and the goods on that island)
-      const yards = game.shipYards().filter((vi) => game.canBuildShip(vi));
+      const yards = acting ? game.shipYards().filter((vi) => game.canBuildShip(vi)) : [];
       b.disabled = yards.length === 0;
-      b.title = T(yards.length ? 'Build it with the ship button at one of your harbours'
+      b.title = T(!acting ? 'You can build and trade on your turn' : yards.length ? 'Build it with the ship button at one of your harbours'
         : p.supply.ship <= 0 ? 'No ships left to build'
         : game.phase !== 'main' || !game.rolled ? 'Roll the dice first'
         : !game.shipYards().length ? 'You need a town or city on the coast'
@@ -105,7 +115,8 @@ export class Hud {
     }
     const hint = document.getElementById('buildHint');
     const setupRoads = 2 - game.placedThisTurn('road');
-    if (game.phase === 'setup') {
+    if (!acting) hint.textContent = T("{name} is playing. Look around as you like.", { name: cur.name });
+    else if (game.phase === 'setup') {
       hint.textContent = game.placedThisTurn('town') === 0 ? T(game.setupRound === 1 ? 'Setup: place your first town' : 'Setup: place your second town')
         : setupRoads > 0 ? T(setupRoads > 1 ? 'Setup: place {n} roads from your town' : 'Setup: place 1 road from your town', { n: setupRoads }) : T('Setup done — end your turn');
     } else if (!game.rolled) hint.textContent = T('Roll the dice first, then build');
@@ -115,8 +126,10 @@ export class Hud {
     else hint.textContent = T('Click a glowing spot to build · Esc to cancel');
 
     // current player & scoreboard
-    document.getElementById('who').innerHTML = `<div class="crest">${townIcon(col)}</div>
-      <div>${escapeHtml(p.name)}<small>${game.phase === 'setup' ? T('Setup {n}/2', { n: game.setupRound }) : T('Round {n}', { n: game.round })} · ${T('{a} / {b} points', { a: game.points(p.id), b: game.winPoints })}</small></div>
+    const who = document.getElementById('who');
+    who.style.setProperty('--pc', curCol);
+    who.innerHTML = `<div class="crest">${townIcon(curCol)}</div>
+      <div>${escapeHtml(cur.name)}<small>${game.phase === 'setup' ? T('Setup {n}/2', { n: game.setupRound }) : T('Round {n}', { n: game.round })} · ${T('{a} / {b} points', { a: game.points(cur.id), b: game.winPoints })}</small></div>
       <div class="turn-no" title="${T("Turn number (every player's turn counts)")}"><small>${T('Turn')}</small>${game.turn}</div>`;
     document.getElementById('scoreboard').innerHTML = game.players.map((q, i) => {
       const st = game.stats(q.id);
@@ -126,7 +139,7 @@ export class Hud {
       const row = (label, value, pts) => `<tr><td>${label}</td><td>${value}</td><td class="pts">${pts ? `+${pts}` : '–'}</td></tr>`;
       return `
       <div class="score ${i === game.current ? 'now' : ''}" style="--sc:${c}" data-pid="${q.id}" tabindex="0">
-        <span class="dot" style="background:${c}"></span>${escapeHtml(q.name)} · ${st.points}${st.longestBonus ? ` <span class="badge" title="${T('Longest Road')}">${roadIcon(c)}</span>` : ''}${gift}
+        <span class="dot" style="background:${c}"></span>${escapeHtml(q.name)} · ${st.points}${view?.me === q.id ? `<em>${T('you')}</em>` : view?.isAway(q.id) ? `<em>${T('away')}</em>` : ''}${st.longestBonus ? ` <span class="badge" title="${T('Longest Road')}">${roadIcon(c)}</span>` : ''}${gift}
         <div class="score-tip">
           <div class="tip-head"><span class="dot" style="background:${c}"></span>${escapeHtml(q.name)}</div>
           <table>
@@ -151,6 +164,20 @@ export class Hud {
     end.disabled = !!blocker;
     end.title = blocker || T('Pass to the next player');
     end.classList.toggle('nudge', !blocker && game.phase === 'setup');
+    this._turnBar(game, view, acting);
+  }
+
+  /** Over WiFi the turn bar has buttons only for the player whose turn it is; the others see who they wait for. */
+  _turnBar(game, view, acting) {
+    for (const id of ['rollBtn', 'undoBtn', 'endTurnBtn']) document.getElementById(id).hidden = !acting;
+    const el = document.getElementById('turnNote');
+    const name = game.player.name;
+    el.hidden = acting;
+    el.textContent = game.winner ? '' : view?.away ? T('{name} is away', { name }) : T('is playing…');
+    document.getElementById('helpTurnBtn').hidden = !view?.canHelp;
+    const back = document.getElementById('helpBackBtn');
+    back.hidden = !view?.helping;
+    back.title = T('You play for {name}', { name });
   }
 
   /** Big weather banner card (auto-hides). */
@@ -251,24 +278,24 @@ export class Hud {
 
   /** Does the player have anything on island `id` (settlement, stock or a ship docked there)? */
   islandRelevant(game, id) {
-    const pid = game.player.id;
-    if (Object.values(game.player.stock[id] ?? {}).some((n) => n > 0)) return true;
+    const pid = this.viewer(game).id;
+    if (Object.values(this.viewer(game).stock[id] ?? {}).some((n) => n > 0)) return true;
     for (const [vi, s] of game.settlements) if (s.player === pid && game.vertexIsland(vi) === id) return true;
     return [...game.ships.values()].some((s) => s.player === pid && game.dockIsland(s.id) === id);
   }
 
   /** Resource cards of one island's stock (draggable: bank trade, offers, loading ships). */
   _resPanel(list, game, island) {
-    const p = game.player;
+    const p = this.viewer(game), acting = this.perspective()?.acting ?? true;
     const stock = game.stockOf(p.id, island);
     const key = `${p.id}:${island}`;
     this._shown ??= {};
     const prev = this._shown[key];
-    const live = game.phase === 'main' && !!game.rolled && !game.winner;
+    const live = acting && game.phase === 'main' && !!game.rolled && !game.winner;
     list.dataset.island = island;
     list.innerHTML = RESOURCES.map((r) => {
       const d = prev ? stock[r] - prev[r] : 0;
-      const tradable = game.canTrade(r, p.id, island);
+      const tradable = acting && game.canTrade(r, p.id, island);
       const drag = live && stock[r] > 0;
       return `<div class="res ${d > 0 ? 'up' : d < 0 ? 'down' : ''} ${tradable ? 'tradable' : ''} ${drag ? 'draggable' : ''}" data-res="${r}"
         title="${RESOURCE_INFO[r].label}${drag ? ' — ' + T("drag onto a player's name to offer it") + (tradable ? ', ' + T('onto another resource to trade {n}:1', { n: BANK_RATE }) : '') : ''}"><div class="pic">${RESOURCE_INFO[r].svg}</div>
@@ -330,10 +357,10 @@ export class Hud {
 
   // ---------- floating buttons over the board (ships & shipyards) ----------
   _syncOverlays(game) {
-    const p = game.player, col = PLAYERS[p.id].color;
+    const p = this.viewer(game), col = PLAYERS[p.id].color, acting = this.perspective()?.acting ?? true;
     const items = [];
     if (game.islands.length > 1 || game.ships.size) {
-      for (const vi of p.supply.ship > 0 ? game.shipYards() : []) {
+      for (const vi of acting && p.supply.ship > 0 ? game.shipYards() : []) {
         const ok = game.canBuildShip(vi);
         const st = game.stockOf(p.id, game.vertexIsland(vi));
         items.push({ key: `yard:${vi}`, html: `<button class="yard-btn" ${ok ? '' : 'disabled'} title="${p.supply.ship > 0 ? T('Build a ship here') : T('No ships left')}">
@@ -348,7 +375,7 @@ export class Hud {
         const canRob = game.robTargets(s.id).length > 0;
         const robBtn = canRob ? `<button class="rob ${this.robbingShip === s.id ? 'on' : ''}" title="${T('Rob the enemy ship on this hex!')}">${pirateIcon()}</button>` : '';
         items.push({ key: `ship:${s.id}`, ship: s.id, html: `<div class="ship-chip ${this.selectedShip === s.id ? 'on' : ''} ${canSail ? 'can-sail' : ''}" data-ship="${s.id}" data-island="${dock}">
-          ${robBtn}<button class="helm" title="${T(canSail ? 'Select to sail' : s.fresh ? 'Just built — it can sail next turn' : s.moved ? 'Already sailed this turn' : 'Roll first, then sail')}">${shipIcon(col)}</button>${cargo}</div>` });
+          ${robBtn}<button class="helm" title="${T(!acting ? 'Your ships sail on your turn' : canSail ? 'Select to sail' : s.fresh ? 'Just built — it can sail next turn' : s.moved ? 'Already sailed this turn' : 'Roll first, then sail')}">${shipIcon(col)}</button>${cargo}</div>` });
       }
       // while robbing: a target button above every enemy ship in reach
       for (const tid of this.robbingShip != null ? game.robTargets(this.robbingShip) : []) {
@@ -384,7 +411,7 @@ export class Hud {
 
   /** Table of the current player's resources on every island, ship cargo and pending offers. */
   showAll(game) {
-    const p = game.player, col = PLAYERS[p.id].color;
+    const p = this.viewer(game), col = PLAYERS[p.id].color;
     const ids = game.islands.map((i) => i.id).filter((id) => id === 0 || this.islandRelevant(game, id));
     const cells = (st) => RESOURCES.map((r) => `<td class="${st[r] ? '' : 'zero'}">${st[r] || 0}</td>`).join('');
     const rows = ids.map((id) => `<tr class="${id === this.focusIsland ? 'focus' : ''}"><th>${escapeHtml(game.islandName(id))}</th>${cells(game.stockOf(p.id, id))}</tr>`);
@@ -419,27 +446,28 @@ export class Hud {
       icon: giftIcon(),
       title: T('A gift arrives!'),
       text: `<span class="dot" style="background:${PLAYERS[giver.id].color}"></span>${T('<b>{a}</b> wants to give <b>{b}</b>:', { a: escapeHtml(giver.name), b: escapeHtml(me.name) })}<br><span class="offer-items">${resList(tot)}</span><br>${T('Accepted goods go to your main island.')}`,
-      yes: T('Accept'), no: T('Reject'),
+      yes: T('Accept'), no: T('Reject'), tag: 'offer',
     });
   }
 
   /** Friendly modal dialog. Resolves true (confirm) / false (cancel). */
-  ask({ title, text, yes = T('Yes'), no = T('Cancel'), icon = '' }) {
-    return this.choose({ title, text, icon, buttons: [{ id: false, label: no, cls: 'btn-ghost' }, { id: true, label: yes, cls: 'btn-play' }] });
+  ask({ title, text, yes = T('Yes'), no = T('Cancel'), icon = '', tag }) {
+    return this.choose({ title, text, icon, tag, buttons: [{ id: false, label: no, cls: 'btn-ghost' }, { id: true, label: yes, cls: 'btn-play' }] });
   }
 
   /**
    * Modal with any number of buttons; resolves with the clicked button's id
    * (Escape / clicking outside = the first button, Enter = the last one).
    */
-  choose({ title, text = '', icon = '', buttons, body = '', cls = '' }) {
+  choose({ title, text = '', icon = '', buttons, body = '', cls = '', tag = '' }) {
     return new Promise((resolve) => {
       const wrap = document.createElement('div');
       wrap.className = 'modal';
       wrap.innerHTML = `<div class="modal-card ${cls}">${icon ? `<div class="modal-icon">${icon}</div>` : ''}
         <h3>${escapeHtml(title)}</h3>${text ? `<p>${text}</p>` : ''}${body}
         <div class="modal-btns ${buttons.length > 2 ? 'stack' : ''}">${buttons.map((b, i) => `<button class="btn ${b.cls || 'btn-ghost'}" data-i="${i}">${escapeHtml(b.label)}</button>`).join('')}</div></div>`;
-      const done = (b) => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 180); window.removeEventListener('keydown', key); resolve(b.id); };
+      const done = (b) => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 180); window.removeEventListener('keydown', key); if (this._modal?.wrap === wrap) this._modal = null; resolve(b.id); };
+      this._modal = { wrap, tag, cancel: () => done({ id: null }) };
       const key = (e) => { if (e.key === 'Escape') done(buttons[0]); if (e.key === 'Enter' && e.target.tagName !== 'SELECT') done(buttons[buttons.length - 1]); };
       wrap.addEventListener('click', (e) => {
         if (e.target === wrap) done(buttons[0]);
@@ -453,8 +481,11 @@ export class Hud {
     });
   }
 
-  /** In-game menu: graphics, save, exit. Resolves 'resume' | 'save' | 'exit'. */
-  gameMenu({ quality, onQuality, savedInfo }) {
+  /** Take away an open dialog without an answer (it resolves null); only one with this tag, if given. */
+  closeModal(tag = null) { if (this._modal && (tag == null || this._modal.tag === tag)) this._modal.cancel(); }
+
+  /** In-game menu: graphics, save, exit (over WiFi without saving). Resolves 'resume' | 'save' | 'help' | 'exit'. */
+  gameMenu({ quality, onQuality, savedInfo, net = false }) {
     this.onModal = (wrap) => {
       this.onModal = null;
       const sel = wrap.querySelector('#gmQuality');
@@ -468,9 +499,9 @@ export class Hud {
         <p class="small">${savedInfo}</p>`,
       buttons: [
         { id: 'resume', label: T('Back to the game'), cls: 'btn-ghost' },
-        { id: 'save', label: T('Save game'), cls: 'btn-mint' },
+        ...(net ? [] : [{ id: 'save', label: T('Save game'), cls: 'btn-mint' }]),
         { id: 'help', label: T('How to play'), cls: 'btn-sun' },
-        { id: 'exit', label: T('Exit to start menu'), cls: 'btn-play' },
+        { id: 'exit', label: T(net ? 'Leave the game' : 'Exit to start menu'), cls: 'btn-play' },
       ],
     });
   }

@@ -26,6 +26,8 @@ const ISLAND_NAMES = [
   'Kelp Cay', 'Puffin Point', 'Driftwood Isle', 'Coral Holm', 'Misty Key',
 ];
 
+const islandName = (no) => (lang === 'de' ? ISLAND_NAMES_DE : ISLAND_NAMES)[no];
+
 const NB = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
 const key = (q, r) => `${q},${r}`;
 export const hexDist = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
@@ -76,7 +78,7 @@ export function generateWorld(seed, { islands = 1, size = 'medium' } = {}) {
   // extra islands, spread around the main island in sectors
   const extra = Math.max(0, Math.min(5, islands - 1));
   const [minS, maxS] = ISLAND_SIZES[size] ?? ISLAND_SIZES.medium;
-  const names = shuffle([...(lang === 'de' ? ISLAND_NAMES_DE : ISLAND_NAMES)], rand);
+  const names = shuffle(ISLAND_NAMES.map((_, i) => i), rand); // indices, so that every player reads them in their own language
   const offset = rand() * Math.PI * 2;
   // island land starts at ring 5: two sea hexes between it and the main island (ring 2)
   const candidates = hexagonalBoard(7).filter((c) => ring(c) >= 5 && ring(c) <= 6);
@@ -108,7 +110,7 @@ export function generateWorld(seed, { islands = 1, size = 'medium' } = {}) {
     const cells = best.map((c, i) => ({ q: c.q, r: c.r, type: types[i % types.length], island: id }));
     cells.forEach((c) => land.set(key(c.q, c.r), c));
     placeNumbers(cells, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], rand, { needGood: true, maxPips: 99 });
-    isl.push({ id, name: names[k % names.length], cells });
+    isl.push({ id, nameNo: names[k % names.length], name: islandName(names[k % names.length]), cells });
   }
 
   // sea: a full hexagon reaching 2 hexes past the outermost land, so the fog's
@@ -125,11 +127,33 @@ export function generateWorld(seed, { islands = 1, size = 'medium' } = {}) {
     const idx = I.cells.map((c) => index.get(c));
     let x = 0, z = 0;
     for (const c of I.cells) { const p = axialToWorld(c.q, c.r); x += p.x; z += p.z; }
-    return { id: I.id, name: I.name, cells: idx, x: x / I.cells.length, z: z / I.cells.length };
+    return { id: I.id, nameNo: I.nameNo, name: I.name, cells: idx, x: x / I.cells.length, z: z / I.cells.length };
   });
   const radius = Math.max(...cells.map(ring));
   const revealed = cells.map((c, i) => i).filter((i) => cells[i].island === 0 || (cells[i].type === 'water' && ring(cells[i]) <= 3));
   return { cells, islands: islandsOut, radius, revealed };
+}
+
+// A world as plain data for the other computers of a WiFi game. It is sent instead of generated again from
+// the seed, because browsers may round differently and then arrange an island differently.
+export function packWorld(world, seed) {
+  return {
+    seed, radius: world.radius, revealed: world.revealed,
+    cells: world.cells.map((c) => [c.q, c.r, c.type, c.number ?? null, c.island ?? null]),
+    islands: world.islands.map(({ id, nameNo, cells, x, z }) => ({ id, nameNo, cells, x, z })),
+  };
+}
+export function unpackWorld(data) {
+  return {
+    radius: data.radius, revealed: data.revealed,
+    cells: data.cells.map(([q, r, type, number, island]) => {
+      const c = { q, r, type };
+      if (number != null) c.number = number;
+      if (island != null) c.island = island;
+      return c;
+    }),
+    islands: data.islands.map((i) => ({ ...i, name: i.id === 0 ? t('Main island') : islandName(i.nameNo) })),
+  };
 }
 
 // Backwards-compatible helpers (tile workshop)
