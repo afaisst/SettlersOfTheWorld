@@ -253,7 +253,7 @@ const SECTIONS = [
     id: 'wifi', title: tr({ en: 'Playing over WiFi', de: 'Spielen über WLAN' }), icon: icon(wifiIcon()), html: tr({ en: `
       <p>Everybody can play on their own computer in the same WiFi. The rules are the same.</p>
       <ol>
-        <li>One computer is the <b>host</b>. In the game folder there, double-click <b>start_wifi_game.command</b> (Mac) or <b>start_wifi_game.bat</b> (Windows).
+        <li>One computer is the <b>host</b>. In the game folder there, double-click <b>start.command</b> (Mac) or <b>start_wifi_game.bat</b> (Windows).
           This doesn't work from the game's web page: the host needs the downloaded game.</li>
         <li>The tab <b>Over WiFi</b> in the start menu shows an address. The others open it in their browser. They don't have to install anything.</li>
         <li>Everybody picks a name and a colour and clicks <b>Join</b>. The host chooses the world and starts the game.</li>
@@ -267,7 +267,7 @@ const SECTIONS = [
       </ul>`, de: `
       <p>Jeder kann am eigenen Computer im selben WLAN spielen. Die Regeln sind dieselben.</p>
       <ol>
-        <li>Ein Computer ist der <b>Gastgeber</b>. Doppelklicke dort im Spielordner auf <b>start_wifi_game.command</b> (Mac) oder <b>start_wifi_game.bat</b> (Windows).
+        <li>Ein Computer ist der <b>Gastgeber</b>. Doppelklicke dort im Spielordner auf <b>start.command</b> (Mac) oder <b>start_wifi_game.bat</b> (Windows).
           Von der Webseite aus geht das nicht: Der Gastgeber braucht das heruntergeladene Spiel.</li>
         <li>Der Reiter <b>Über WLAN</b> im Startmenü zeigt eine Adresse. Die anderen öffnen sie in ihrem Browser. Sie müssen nichts installieren.</li>
         <li>Alle wählen Namen und Farbe und klicken auf <b>Mitmachen</b>. Der Gastgeber wählt die Welt und startet das Spiel.</li>

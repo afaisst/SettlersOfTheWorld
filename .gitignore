@@ -1,5 +1,5 @@
 # Only the game itself goes to GitHub: index.html, help.html, css/, src/,
-# vendor/, docs/, multiplayer/, serve.py, start.command, start_wifi_game.*,
+# vendor/, docs/, multiplayer/, serve.py, start.command, start_wifi_game.bat,
 # README.md.
 
 # Games over WiFi, saved on the host computer
