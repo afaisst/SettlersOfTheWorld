@@ -1,4 +1,4 @@
-// PASTURE tile (resource: wool / sheep).
+// PASTURE tile (product: cheese).
 // Mostly flat, wind-swept meadow with a grazing flock. Each tile rolls its own
 // set of features so no two pastures look alike:
 //   shepherd's hut (+ fenced pen, hay bales, worn path), pond with reeds,
@@ -14,6 +14,7 @@ import {
   hutGeometry, fenceGeometry,
 } from './props.js';
 import { createFlock } from './sheep.js';
+import { createWorks } from './works.js';
 
 const TOKEN_R = 0.26;
 
@@ -141,12 +142,13 @@ export function createPastureTile({ seed = 1, radius = 0.97 } = {}) {
   const mud = new THREE.Color('#3e3324');
   const edgeGrass = new THREE.Color('#4a6a2a');
   const c = new THREE.Color();
+  let wildLand = false; // without the worn path and the yard of the hut
   const colorFn = (x, z) => {
     c.lerpColors(grassA, grassB, clamp(0.5 + fbm(noise, x * 2.5 + 40, z * 2.5, 3) * 1.3, 0, 1));
     c.multiplyScalar(0.9 + noise(x * 12, z * 12 - 9) * 0.15);
-    if (path) c.lerp(dirt, (1 - smoothstep(0.008, 0.03, distToPath(x, z))) * 0.75);
+    if (path && !wildLand) c.lerp(dirt, (1 - smoothstep(0.008, 0.03, distToPath(x, z))) * 0.75);
     if (pond) c.lerp(mud, smoothstep(0.0, 0.6, pondShape(x, z)) * 0.9);
-    if (hut) c.lerp(dirt, (1 - smoothstep(hut.scale * 0.5, hut.scale * 0.95, Math.hypot(x - hut.x, z - hut.z))) * 0.5);
+    if (hut && !wildLand) c.lerp(dirt, (1 - smoothstep(hut.scale * 0.5, hut.scale * 0.95, Math.hypot(x - hut.x, z - hut.z))) * 0.5);
     c.lerp(edgeGrass, smoothstep(0.92, 1.0, hexNorm(x, z, radius)) * 0.6);
     return [c.r, c.g, c.b];
   };
@@ -167,6 +169,7 @@ export function createPastureTile({ seed = 1, radius = 0.97 } = {}) {
     mesh.position.set(hut.x, heightFn(hut.x, hut.z) - 0.003, hut.z);
     mesh.rotation.y = hut.rotY;
     mesh.scale.setScalar(hut.scale);
+    mesh.name = 'hut';
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
     hayGeo ??= hayBaleGeometry();
@@ -199,6 +202,7 @@ export function createPastureTile({ seed = 1, radius = 0.97 } = {}) {
     disposables.push(fg);
     const fence = new THREE.Mesh(fg, m.solid);
     fence.castShadow = fence.receiveShadow = true;
+    fence.name = 'fence';
     group.add(fence);
   }
 
@@ -315,6 +319,26 @@ export function createPastureTile({ seed = 1, radius = 0.97 } = {}) {
 
   buildInstanced(scatter.buckets, group);
 
+  const usedColors = terrainGeo.attributes.color, wildColors = usedColors.clone();
+  if (hut) {
+    const p = terrainGeo.attributes.position;
+    wildLand = true;
+    for (let i = 0; i < p.count; i++) wildColors.setXYZ(i, ...colorFn(p.getX(i), p.getZ(i)));
+  }
+
+  // ---------- Dairy; the flock comes with it ---------------------------------------
+  let flock = null;
+  const works = createWorks('pasture', {
+    group, heightFn, radius, seed,
+    avoid: [...(hut ? [{ x: hut.x, z: hut.z, r: hut.scale * 0.6 }] : []), ...(pen ? [pen] : []), ...(pond ? [{ ...pond, hard: true }] : [])],
+    manMade: (o) => /^(hut|hay|fence|wall)/.test(o.name),
+    onWorked: (on) => {
+      if (flock) flock.group.visible = on;
+      terrainGeo.setAttribute('color', on ? usedColors : wildColors);
+    },
+  });
+  obstacles.push(works.site);
+
   // ---------- Sheep ---------------------------------------------------------------
   const isFree = (x, z, r) => hexNorm(x, z, radius) < 0.88 && freeOf(x, z, r) && (!pond || pondShape(x, z) < 0.05);
   let spawn = { x: 0, z: 0 };
@@ -322,16 +346,19 @@ export function createPastureTile({ seed = 1, radius = 0.97 } = {}) {
     const p = polar(rand() * Math.PI * 2, rand() * 0.5);
     if (isFree(p.x, p.z, 0.08)) { spawn = p; break; }
   }
-  const flock = createFlock({ rand, count: P.sheep, heightFn, isFree, spawn, material: m.animal, scale: 0.055 });
+  flock = createFlock({ rand, count: P.sheep, heightFn, isFree, spawn, material: m.animal, scale: 0.055 });
+  flock.group.visible = false; // an empty meadow until somebody settles here
   group.add(flock.group);
 
   return {
     group,
     type: 'pasture',
     params: P,
-    update(time, dt) { flock.update(dt); },
+    update(time, dt) { if (works.worked) flock.update(dt); works.update(dt); },
     avoid(x, z, r) { obstacles.push({ x, z, r }); }, // sheep stay out of player pieces
     setWeather(kind) { flock.setSick(kind === 'disease' ? 0.6 : 0); },
-    dispose() { disposables.forEach((g) => g.dispose()); },
+    dispose() { disposables.forEach((g) => g.dispose()); works.dispose(); },
+    setWorked: works.setWorked,
+    setStopped: works.setStopped,
   };
 }

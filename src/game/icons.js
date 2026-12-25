@@ -85,12 +85,43 @@ export function giftIcon() {
     <path d="M32 18 C22 4 10 10 18 18 Z M32 18 C42 4 54 10 46 18 Z" fill="#ffe08a" stroke="#4a3628" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
 }
 
+/** A worker in the colours of their empire. */
+export function workerIcon(color) {
+  return `<svg viewBox="0 0 64 64" class="icon"><g stroke="#4a3628" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M12 58 C12 42 20 36 32 36 C44 36 52 42 52 58 Z" fill="${color}"/>
+    <path d="M24 38 V58 H40 V38 C35 41 29 41 24 38 Z" fill="#c89a63"/>
+    <circle cx="32" cy="25" r="12" fill="#f6cfa4"/>
+    <path d="M12 22 C20 26 44 26 52 22 C46 19 44 18 43 15 C40 5 24 5 21 15 C20 18 18 19 12 22 Z" fill="#f0c65a"/></g>
+    <circle cx="28" cy="28" r="1.8" fill="#4a3628"/><circle cx="36" cy="28" r="1.8" fill="#4a3628"/></svg>`;
+}
+
+/** Food basket. */
+export function basketIcon() {
+  return `<svg viewBox="0 0 64 64" class="icon"><g stroke="#4a3628" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M14 32 C14 2 50 2 50 32" fill="none" stroke="#4a3628" stroke-width="7"/><path d="M14 32 C14 2 50 2 50 32" fill="none" stroke="#c98f4e" stroke-width="3"/>
+    <path d="M16 32 C14 20 28 18 32 26 V32 Z" fill="#c9803a"/><path d="M32 32 L48 19 V32 Z" fill="#f7c33c"/>
+    <path d="M6 31 H58 L51 58 H13 Z" fill="#d9a45f"/></g>
+    <path d="M9 40 H55 M11 49 H53 M20 32 L23 57 M32 32 V57 M44 32 L41 57" stroke="#8a5f34" stroke-width="2.5"/></svg>`;
+}
+
+/** Loyalty chest. */
+export function chestIcon() {
+  return `<svg viewBox="0 0 64 64" class="icon"><g stroke="#4a3628" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M20 24 L26 10 L33 22 L40 8 L46 24 Z" fill="#8fdcf2" stroke="#2b6f92"/>
+    <path d="M6 32 C6 18 58 18 58 32 Z" fill="#a8683a"/><rect x="6" y="32" width="52" height="25" rx="3" fill="#b97a45"/></g>
+    <path d="M16 25 V57 M48 25 V57" stroke="#ffd166" stroke-width="5"/>
+    <path d="M32 50 C22 43 25 35 32 39 C39 35 42 43 32 50 Z" fill="#ff7f66" stroke="#4a3628" stroke-width="2"/></svg>`;
+}
+
+// The goods (keys: see RESOURCES in game.js; the names on screen are what the production buildings make)
 export const RESOURCE_INFO = {
-  wood: { label: t('Lumber'), svg: `<svg viewBox="0 0 64 64" class="icon"><rect x="28" y="40" width="8" height="16" fill="#6b4a2b"/><path d="M32 6 L50 30 H40 L54 46 H10 L24 30 H14 Z" fill="#3f7d3a" stroke="#244d22" stroke-width="2" stroke-linejoin="round"/></svg>` },
-  brick: { label: t('Brick'), svg: `<svg viewBox="0 0 64 64" class="icon">${[[6, 34], [26, 34], [46, 34], [16, 20], [36, 20], [26, 6]].map(([x, y]) => `<rect x="${x}" y="${y + 14}" width="18" height="12" rx="2" fill="#c0603e" stroke="#7d3520" stroke-width="2"/>`).join('')}</svg>` },
-  wool: { label: t('Wool'), svg: `<svg viewBox="0 0 64 64" class="icon"><g fill="#fffaf2" stroke="#8b8172" stroke-width="2"><circle cx="22" cy="30" r="11"/><circle cx="36" cy="26" r="12"/><circle cx="44" cy="36" r="10"/><circle cx="28" cy="40" r="11"/></g><ellipse cx="14" cy="34" rx="6" ry="7" fill="#3b302a"/><rect x="24" y="48" width="4" height="10" fill="#3b302a"/><rect x="40" y="46" width="4" height="10" fill="#3b302a"/></svg>` },
-  grain: { label: t('Grain'), svg: `<svg viewBox="0 0 64 64" class="icon">${[-14, 0, 14].map((dx) => `<g transform="translate(${32 + dx} 0) rotate(${dx} 0 56)"><path d="M0 58 V24" stroke="#a8862d" stroke-width="2.5"/>${[0, 1, 2, 3].map((k) => `<ellipse cx="-4" cy="${14 + k * 7}" rx="3.2" ry="5" fill="#e7c157" stroke="#a8862d" transform="rotate(-25 -4 ${14 + k * 7})"/><ellipse cx="4" cy="${14 + k * 7}" rx="3.2" ry="5" fill="#e7c157" stroke="#a8862d" transform="rotate(25 4 ${14 + k * 7})"/>`).join('')}</g>`).join('')}</svg>` },
-  ore: { label: t('Ore'), svg: `<svg viewBox="0 0 64 64" class="icon"><path d="M8 50 L18 26 L32 18 L48 24 L58 48 Z" fill="#7d8088" stroke="#45474d" stroke-width="2" stroke-linejoin="round"/><path d="M18 26 L28 38 L48 24 M28 38 L24 50 M28 38 L44 50" stroke="#45474d" stroke-width="2" fill="none"/><circle cx="36" cy="32" r="3" fill="#cfd8e6"/><circle cx="20" cy="40" r="2.5" fill="#cfd8e6"/></svg>` },
+  wood: { label: t('Timber'), svg: `<svg viewBox="0 0 64 64" class="icon"><g stroke="#6b4423" stroke-width="2.5" stroke-linejoin="round">
+    ${[[6, 40], [10, 27], [6, 14]].map(([x, y], i) => `<path d="M${x} ${y} l8 -6 h40 l-8 6 z" fill="#f0cd92"/><path d="M${x} ${y} h40 v9 h-40 z" fill="${['#d9a45f', '#e2b270', '#d9a45f'][i]}"/><path d="M${x + 40} ${y} l8 -6 v9 l-8 6 z" fill="#b57f42"/><path d="M${x + 6} ${y + 4.5} h13 M${x + 24} ${y + 4.5} h9" stroke="#b57f42" stroke-width="2" stroke-linecap="round"/>`).join('')}</g></svg>` },
+  brick: { label: t('Pottery'), svg: `<svg viewBox="0 0 64 64" class="icon"><g stroke="#7d3520" stroke-width="2.5" stroke-linejoin="round"><path d="M19 22 C4 20 6 38 15 38 M45 22 C60 20 58 38 49 38" fill="none" stroke="#7d3520" stroke-width="7"/><path d="M19 22 C4 20 6 38 15 38 M45 22 C60 20 58 38 49 38" fill="none" stroke="#d4774a" stroke-width="3"/>
+    <path d="M23 7 H41 L38 17 C52 23 54 41 41 56 H23 C10 41 12 23 26 17 Z" fill="#cf6d42"/><path d="M14.5 30 H49.5 L49.6 38 H14.4 Z" fill="#f3dcb4" stroke-width="1.5"/><path d="M16 36 l4 -4 l4 4 l4 -4 l4 4 l4 -4 l4 4 l4 -4 l4 4" fill="none" stroke="#3f8f9a"/><rect x="20" y="5" width="24" height="5" rx="2.5" fill="#e08a5c"/></g></svg>` },
+  wool: { label: t('Cheese'), svg: `<svg viewBox="0 0 64 64" class="icon"><g stroke="#9a6a12" stroke-width="2.5" stroke-linejoin="round"><path d="M5 34 L40 12 C52 14 59 24 59 34 Z" fill="#ffe08a"/><path d="M5 34 H59 V53 H5 Z" fill="#f7c33c"/></g><g fill="#d99a1e"><circle cx="18" cy="44" r="4.5"/><circle cx="35" cy="41" r="3.2"/><circle cx="47" cy="46" r="4.8"/><ellipse cx="40" cy="25" rx="5" ry="3"/><circle cx="29" cy="49" r="2"/></g></svg>` },
+  grain: { label: t('Bread'), svg: `<svg viewBox="0 0 64 64" class="icon"><path d="M6 38 C4 22 18 14 32 14 C46 14 60 22 58 38 C58 48 52 51 46 51 H18 C12 51 6 48 6 38 Z" fill="#c9803a" stroke="#6b3d14" stroke-width="2.5" stroke-linejoin="round"/><path d="M10 34 C11 23 21 18 32 18 C43 18 53 23 54 34" fill="none" stroke="#e5a75c" stroke-width="4" stroke-linecap="round"/><g stroke="#f7dca6" stroke-width="5" stroke-linecap="round"><path d="M18 38 L25 25 M30 40 L37 24 M42 39 L48 28"/></g></svg>` },
+  ore: { label: t('Crystal'), svg: `<svg viewBox="0 0 64 64" class="icon"><g stroke="#2b6f92" stroke-width="2.5" stroke-linejoin="round"><path d="M9 30 L17 22 L25 30 L23 56 H13 Z" fill="#b9a6f2"/><path d="M41 34 L49 25 L57 33 L53 56 H43 Z" fill="#a4ecf7"/><path d="M20 18 L32 4 L44 18 L41 57 H23 Z" fill="#74d3ec"/></g><path d="M32 4 L32 57 L41 57 L44 18 Z" fill="#4db3d6" opacity="0.55"/><path d="M20 18 L32 23 L44 18 M32 23 V57" fill="none" stroke="#2b6f92" stroke-width="1.8"/><path d="M26 25 V44" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity="0.8"/></svg>` },
 };
 
 // tabs of the start menu

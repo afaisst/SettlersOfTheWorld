@@ -45,7 +45,7 @@ export function clearProps(tiles, x, z, r) {
         if (changed) o.instanceMatrix.needsUpdate = true;
       } else if (o.isMesh && (o.position.x !== 0 || o.position.z !== 0)) {
         // buildings (huts, barns, cabins) — hide if they would overlap
-        if (Math.hypot(o.position.x - _v.x, o.position.z - _v.z) < r + 0.08) o.visible = false;
+        if (Math.hypot(o.position.x - _v.x, o.position.z - _v.z) < r + 0.08) { o.visible = false; o.userData.cleared = true; } // (stays away when the land comes into use)
       }
     }
     t.avoid?.(_v.x, _v.z, r); // e.g. sheep keep out

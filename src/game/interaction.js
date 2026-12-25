@@ -173,7 +173,7 @@ export class Placer {
       this._down = null;
       if (!d || !this.game) return;
       if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 6) return; // that was a drag (camera)
-      if (!this.tool) { const pt = this._boardPoint(ev); if (pt) this.onBoardClick?.(pt); return; }
+      if (!this.tool) { const pt = this._boardPoint(ev); if (pt) this.onBoardClick?.(pt, ev); return; }
       // place what the player sees highlighted (robust even if the camera is still easing)
       const id = this.hover >= 0 ? this.hover : this._nearest(this._boardPoint(ev));
       if (id >= 0) this.onPlace(this.tool, id);

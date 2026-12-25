@@ -112,6 +112,26 @@ function badgeTexture(kind, rounds) {
   return t;
 }
 
+// Worker badge: "+n" in the player's colour, or a green "+" where a worker can go
+const workerCache = new Map();
+function workerTexture(text, color) {
+  const key = text + color;
+  if (workerCache.has(key)) return workerCache.get(key);
+  const S = 128, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const disc = (r, fill, dy = 0) => { g.fillStyle = fill; g.beginPath(); g.arc(S / 2, S / 2 + dy, r, 0, Math.PI * 2); g.fill(); };
+  disc(56, 'rgba(0,0,0,0.25)', 5); disc(56, '#4a3628'); disc(52, '#fffaf0'); disc(44, color);
+  g.font = `700 ${text.length > 1 ? 60 : 84}px Fredoka, "Trebuchet MS", system-ui, sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = '#4a3628'; g.strokeText(text, S / 2, S / 2 + 4);
+  g.fillStyle = '#fffaf0'; g.fillText(text, S / 2, S / 2 + 4);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  workerCache.set(key, t);
+  return t;
+}
+
 const matCache = new Map();
 const tokenMaterial = (n) => {
   if (!matCache.has(n)) matCache.set(n, new THREE.SpriteMaterial({ map: n == null ? robberTexture() : tokenTexture(n), transparent: true, depthWrite: false, fog: false }));
@@ -176,8 +196,15 @@ export function createTokens(scene, cells, tiles, { zoom = () => 1 } = {}) {
     badge.scale.setScalar(0.24);
     badge.visible = false;
     badge.renderOrder = 6;
+    badge.center.set(0.5 - 0.17 / 0.24, 0.5 - 0.15 / 0.24); // upper right of the token, however the map is turned
     group.add(badge);
-    items.push({ sprite, base, phase: i * 1.7, shadow, number: c.number, flash: -10, ci: i, badge });
+    const crew = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false }));
+    crew.scale.setScalar(0.26);
+    crew.center.set(0.5 - 0.18 / 0.26, 0.5 + 0.14 / 0.26); // lower right
+    crew.visible = false;
+    crew.renderOrder = 6;
+    group.add(crew);
+    items.push({ sprite, base, phase: i * 1.7, shadow, number: c.number, flash: -10, ci: i, badge, crew });
   });
   scene.add(group);
   let clock = 0;
@@ -192,6 +219,16 @@ export function createTokens(scene, cells, tiles, { zoom = () => 1 } = {}) {
         it.badge.material.needsUpdate = true;
       }
     },
+    /** Workers of the player who looks at the map: at = { cell: n }; spots = cells where a free one could go now. */
+    setWorkers(at, color, spots = []) {
+      for (const it of items) {
+        const n = at[it.ci] ?? 0, open = spots.includes(it.ci);
+        it.crew.visible = !it.hidden && (n > 0 || open);
+        if (!it.crew.visible) continue;
+        it.crew.material.map = open ? workerTexture('+', '#2f9b6b') : workerTexture(`+${n}`, color);
+        it.crew.material.needsUpdate = true;
+      }
+    },
     /** Make every token showing `n` jump and glow for a moment (dice result). */
     flash(n) { for (const it of items) if (it.number === n) it.flash = clock; },
     /** Hide tokens of cells still under the fog of war. */
@@ -199,6 +236,24 @@ export function createTokens(scene, cells, tiles, { zoom = () => 1 } = {}) {
       for (const it of items) { const v = revealed.has(it.ci); it.sprite.visible = it.shadow.visible = v; it.hidden = !v; }
     },
     setVisible(v) { group.visible = v; },
+    /** Cell whose number token is drawn at screen point (x, y), else -1. rect = the canvas on the page. */
+    pick(x, y, camera, rect) {
+      const p = new THREE.Vector3(), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      let best = -1, depth = Infinity;
+      for (const it of items) {
+        if (it.hidden || it.number == null) continue;
+        const toScreen = () => { p.project(camera); return [rect.left + (p.x + 1) / 2 * rect.width, rect.top + (1 - p.y) / 2 * rect.height]; };
+        p.copy(it.sprite.position);
+        const [cx, cy] = toScreen(), z = p.z;
+        if (z > 1 || z >= depth) continue;
+        p.copy(it.sprite.position).addScaledVector(up, it.sprite.scale.y / 2); // upper rim: gives the size on screen
+        const [rx, ry] = toScreen();
+        if (Math.hypot(x - cx, y - cy) <= Math.hypot(rx - cx, ry - cy)) { best = it.ci; depth = z; }
+      }
+      return best;
+    },
+    /** Up close the tokens are see-through and what lies behind them matters more. */
+    get faint() { return zoom() < 0.35; },
     update(t) {
       clock = t;
       // fade with zoom: fully opaque when zoomed out, see-through up close so
@@ -217,7 +272,8 @@ export function createTokens(scene, cells, tiles, { zoom = () => 1 } = {}) {
         it.sprite.scale.setScalar(0.44 * big);
         it.sprite.material = f < 2.2 && Math.floor(f * 6) % 2 === 0 ? glowMaterial(it.number) : tokenMaterial(it.number);
         it.sprite.position.y = it.base + hop + Math.sin(t * 1.2 + it.phase) * 0.018;
-        if (it.badge.visible) { it.badge.position.set(it.sprite.position.x + 0.17, it.sprite.position.y + 0.15, it.sprite.position.z); it.badge.material.opacity = Math.max(0.7, op); }
+        if (it.badge.visible) { it.badge.position.copy(it.sprite.position); it.badge.material.opacity = Math.max(0.7, op); }
+        if (it.crew.visible) { it.crew.position.copy(it.sprite.position); it.crew.material.opacity = Math.max(0.7, op); }
         const s = 1 - (it.sprite.position.y - it.base) * 2;
         it.shadow.scale.setScalar(s);
       }

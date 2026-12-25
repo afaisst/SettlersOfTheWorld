@@ -3,9 +3,9 @@
 // Everything is tinted with the current player's colour.
 
 import { PLAYERS } from '../pieces/pieces.js';
-import { RESOURCES, COSTS, WIN_POINTS, LONGEST_ROAD_MIN, BANK_RATE, ISLAND_POINTS, offerTotal } from './game.js';
-import { roadIcon, townIcon, cityIcon, diceIcon, shipIcon, giftIcon, pirateIcon, RESOURCE_INFO } from './icons.js';
-import { t as T } from '../i18n.js';
+import { RESOURCES, TILE_RESOURCE, COSTS, WIN_POINTS, LONGEST_ROAD_MIN, BANK_RATE, ISLAND_POINTS, BUILD_WORKERS, FOOD, WORKER_FOOD, WORKERS_PER_TILE, offerTotal } from './game.js';
+import { roadIcon, townIcon, cityIcon, diceIcon, shipIcon, giftIcon, pirateIcon, workerIcon, basketIcon, chestIcon, RESOURCE_INFO } from './icons.js';
+import { t as T, lang } from '../i18n.js';
 
 const costHtml = (cost, stock) => Object.entries(cost).map(([r, n]) =>
   `<i class="${!stock || stock[r] >= n ? '' : 'short'}">${n > 1 ? `<b>${n}</b>` : ''}${RESOURCE_INFO[r].svg}</i>`).join('');
@@ -17,12 +17,34 @@ const TOOLS = [
   { id: 'city', label: T('City'), icon: cityIcon, key: 'C' },
 ];
 
+// ---- build card: hover label with the goods a piece needs ----
+const costText = (cost) => Object.entries(cost).map(([r, n]) => `${n} ${RESOURCE_INFO[r].label}`).join(', ');
+/** note: a line below the goods; from: island whose stock is compared (only with several islands) */
+function costTip({ label, key = '', cost, stock, free = false, from = '', note = '' }) {
+  const rows = Object.entries(cost).map(([r, n]) => {
+    const miss = free ? 0 : Math.max(0, n - stock[r]);
+    return `<div class="bt-row"><b>${n}</b>${RESOURCE_INFO[r].svg}<span>${RESOURCE_INFO[r].label}</span>${miss ? `<em>${T('{n} missing', { n: miss })}</em>` : ''}</div>`;
+  }).join('');
+  const notes = [free ? T('Free during setup') : from && T('Stock: {src}', { src: escapeHtml(from) }), note].filter(Boolean);
+  return `<div class="build-tip"><div class="bt-head">${label}${key ? `<kbd>${key}</kbd>` : ''}</div>${rows}${notes.map((n) => `<small>${n}</small>`).join('')}</div>`;
+}
+/** Button + label in one box: the label also shows for greyed-out buttons. */
+function buildItem(button, tip) {
+  const box = document.createElement('div');
+  box.className = 'build-item';
+  box.innerHTML = tip;
+  box.prepend(button);
+  return box;
+}
+
 export class Hud {
   /**
    * perspective() -> null when everybody plays on this computer, else whose goods to show (pid), who sits here (me),
    * whether they may move (acting) and who is away (see NetPlay.perspective)
    */
-  constructor({ perspective, onHelp, onTool, onRoll, onUndo, onEndTurn, onMenu, onTrade, onOffer, onLoad, onUnload, onSelectShip, onBuildShip, onRob, onRobTarget }) {
+  constructor({ perspective, onHelp, onTool, onRoll, onUndo, onEndTurn, onMenu, onEscape, onTrade, onOffer, onLoad, onUnload, onSelectShip, onBuildShip, onRob, onRobTarget, onFill, onWorker, onWinOver, onCloseTile, onWorkerHint, workerSpotAt }) {
+    Object.assign(this, { onFill, onWorker, onWinOver, onCloseTile, onWorkerHint, workerSpotAt });
+    this.openTile = -1; // cell whose worker card is open
     Object.assign(this, { perspective, onTrade, onOffer, onLoad, onUnload, onSelectShip, onBuildShip, onRob, onRobTarget });
     this.focusIsland = 0;
     this.overlays = document.getElementById('overlays');
@@ -40,7 +62,8 @@ export class Hud {
       if (this.el.hidden || e.target.tagName === 'INPUT') return;
       const t = TOOLS.find((x) => x.key === e.key.toUpperCase());
       if (t) onTool(this.tool === t.id ? null : t.id);
-      if (e.key === 'Escape') onTool(null);
+      // (an open dialog handles Escape itself; a held key counts once)
+      if (e.key === 'Escape' && !e.repeat && !document.querySelector('.modal:not(.out), .drag-ghost')) onEscape();
     });
     this.tool = null;
   }
@@ -65,35 +88,38 @@ export class Hud {
     const showIsland = fi > 0 && this.islandRelevant(game, fi);
     const isl = document.getElementById('islandRes');
     isl.hidden = !showIsland;
-    document.querySelector('#resources .card-title span').textContent = game.islands.length > 1 ? T('Main island') : T('Resources');
+    document.querySelector('#resources .card-title span').textContent = game.islands.length > 1 ? T('Main island') : T('Goods');
     document.getElementById('allResBtn').hidden = game.islands.length <= 1;
     if (showIsland) {
       isl.querySelector('.card-title').textContent = game.islandName(fi);
       this._resPanel(isl.querySelector('.res-list'), game, fi);
     }
     const note = document.querySelector('#resources .card-note');
-    note.textContent = !acting ? T('You can build and trade on your turn') : game.phase === 'setup' ? (game.setupRound === 1 ? T('Your second town will pay out 1 of each resource it touches') : T('This town pays out 1 of each resource it touches'))
-      : !game.rolled ? T('Roll the dice to collect resources')
+    note.textContent = !acting ? T('You can build and trade on your turn') : game.phase === 'setup' ? (game.setupRound === 1 ? T('Your second town will bring 1 product from each tile it touches') : T('This town brings 1 product from each tile it touches'))
+      : !game.rolled ? T('Roll the dice to collect goods')
       : RESOURCES.some((r) => game.canTrade(r)) ? T('Drag {n} of a kind onto another to trade · onto a name to give', { n: BANK_RATE })
-      : T('Rolled {n} · drag a resource onto a name to offer it', { n: game.rolled.sum });
+      : T('Rolled {n} · drag a product onto a name to offer it', { n: game.rolled.sum });
+    this._workers(game, p, acting);
     this._syncOverlays(game);
 
     // build palette in the player's colour
     const list = document.getElementById('buildList');
     list.innerHTML = '';
+    const free = game.phase === 'setup';
+    const from = game.islands.length > 1 ? game.islandName(p.stock[this.focusIsland] ? this.focusIsland : 0) : '';
     for (const t of TOOLS) {
       const left = p.supply[t.id];
       const spots = acting ? game.validSpots(t.id, p.id).length : 0;
       const b = document.createElement('button');
       b.className = `build-btn ${tool === t.id ? 'on' : ''}`;
-      b.title = `${t.label} (${t.key})`;
+      b.setAttribute('aria-label', `${t.label} (${t.key}): ${costText(COSTS[t.id])}`);
       b.disabled = left <= 0 || spots === 0;
       const st = p.stock[this.focusIsland] ?? p.resources;
       const cost = game.phase === 'setup' ? `<span class="cost free">${T('free')}</span>`
         : `<span class="cost">${costHtml(COSTS[t.id], st)}</span>`;
       b.innerHTML = `<div class="pic">${t.icon(col)}</div>${t.label}<span class="left">${T('{n} left', { n: left })}</span>${cost}`;
       b.onclick = () => this.onTool(tool === t.id ? null : t.id);
-      list.appendChild(b);
+      list.appendChild(buildItem(b, costTip({ label: t.label, key: t.key, cost: COSTS[t.id], stock: st, free, from, note: t.id === 'road' ? '' : T('Attracts {n} immigrant: a new worker', { n: BUILD_WORKERS }) })));
     }
     // ships: built at a harbour (ship button), so this card only shows the count
     if (game.islands.length > 1 || game.ships.size) {
@@ -104,14 +130,15 @@ export class Hud {
       // lit only when a ship can be built right now (a harbour, a ship left, and the goods on that island)
       const yards = acting ? game.shipYards().filter((vi) => game.canBuildShip(vi)) : [];
       b.disabled = yards.length === 0;
-      b.title = T(!acting ? 'You can build and trade on your turn' : yards.length ? 'Build it with the ship button at one of your harbours'
+      const note = T(!acting ? 'You can build and trade on your turn' : yards.length ? 'Build it with the ship button at one of your harbours'
         : p.supply.ship <= 0 ? 'No ships left to build'
         : game.phase !== 'main' || !game.rolled ? 'Roll the dice first'
         : !game.shipYards().length ? 'You need a town or city on the coast'
-        : 'Not enough lumber & wool on an island with your harbour');
+        : 'Not enough goods for a ship on an island with your harbour');
       b.innerHTML = `<div class="pic">${shipIcon(col)}</div>${T('Ships')}<span class="left">${T('{a} at sea · {b} left', { a: sailing, b: p.supply.ship })}</span><span class="cost">${costHtml(COSTS.ship, st)}</span>`;
       b.onclick = () => this.toast(T('Click the little ship button at one of your harbours to launch it.'));
-      list.appendChild(b);
+      b.setAttribute('aria-label', `${T('Ship')}: ${costText(COSTS.ship)}. ${note}`);
+      list.appendChild(buildItem(b, costTip({ label: T('Ship'), cost: COSTS.ship, stock: st, from: free ? '' : from, note })));
     }
     const hint = document.getElementById('buildHint');
     const setupRoads = 2 - game.placedThisTurn('road');
@@ -148,9 +175,12 @@ export class Hud {
             ${row(`${roadIcon(c)} ${T('Roads')}`, st.roads, 0)}
             ${row(T('Longest road'), `${st.longest}${st.longestBonus ? ' ★' : ''}`, st.longestBonus)}
             ${game.islands.length > 1 ? row(`${shipIcon(c)} ${T('Ships')}`, st.ships, 0) : ''}
+            ${row(`${workerIcon(c)} ${T('Workers')}`, `${game.workerCount(q.id)} / ${game.workerRoom(q.id)}`, 0)}
+            ${row(`${chestIcon()} ${T('Loyalty')}`, num(game.loyalty(q.id)), 0)}
             ${row(T('New islands'), st.islands || '—', st.islandBonus)}
           </table>${this._giftRows(game, q.id)}
           <div class="tip-total">${T('{a} / {b} points', { a: st.points, b: game.winPoints })}</div>
+          <div class="tip-note">${T('Winning over one of their workers costs {n} crystal(s).', { n: game.workerPrice(q.id) })}</div>
           <div class="tip-note">${T('Longest Road: +2 for the longest unbroken road of {n}+ pieces (loops count once).', { n: LONGEST_ROAD_MIN })}${game.islands.length > 1 ? ' ' + T('Every new island settled: +{n}.', { n: ISLAND_POINTS }) : ''}</div>
         </div>
       </div>`;
@@ -186,8 +216,9 @@ export class Hud {
     const lines = w.losses.length
       ? w.losses.map((l) => `<li><span class="dot" style="background:${PLAYERS[l.pid].color}"></span>${T('{name} loses', { name: escapeHtml(playerName(l.pid)) })} <b>${l.n}</b> ${RESOURCE_INFO[l.res].svg}</li>`).join('')
       : `<li>${T('Luckily nobody lives there yet.')}</li>`;
+    const deaths = (w.deaths ?? []).map((pid) => `<li><span class="dot" style="background:${PLAYERS[pid].color}"></span>${T('{name} loses a worker', { name: escapeHtml(playerName(pid)) })} ${workerIcon(PLAYERS[pid].color)}</li>`).join('');
     el.innerHTML = `<div class="splash-card weather ${w.kind}"><div class="weather-title">${escapeHtml(T(w.name))}!</div>
-      <p>${T('This tile produces nothing for 3 rounds.')}</p><ul>${lines}</ul></div>`;
+      <p>${T('This tile produces nothing for 3 rounds.')}</p><ul>${lines}${deaths}</ul></div>`;
   }
 
   /** Little "+1 🌲" bubble at a screen position. */
@@ -255,6 +286,21 @@ export class Hud {
     el.innerHTML = `<span class="pt-icon">${icon}</span><b>${escapeHtml(name)}</b><small>${T(what)}</small>`;
   }
 
+  /**
+   * Same tag for a number token: what its tile makes (rounds > 0: bad weather stops it that long)
+   * and what everybody's workers there add (crews = [{ name, color, n }]).
+   */
+  tileTag(at, type, rounds = 0, crews = []) {
+    const info = RESOURCE_INFO[TILE_RESOURCE[type]];
+    if (!info) { this.pieceTag(null); return; }
+    this.pieceTag(at);
+    const el = document.getElementById('pieceTag');
+    el.style.setProperty('--tc', rounds ? '#e0402a' : '#c9a06a');
+    const note = rounds > 1 ? T('nothing for {n} rounds', { n: rounds }) : rounds ? T('nothing for 1 round') : '';
+    const rows = crews.map((c) => `<div class="pt-crew"><span class="dot" style="background:${c.color}"></span>${escapeHtml(c.name)}<span class="pt-n">${c.n}${workerIcon(c.color)}</span><em>+${c.n}</em></div>`).join('');
+    el.innerHTML = `<span class="pt-icon">${info.svg}</span><div><b>${info.label}</b>${note ? ` <small>${note}</small>` : ''}${rows}</div>`;
+  }
+
   /** Floating price next to the hovered build spot (at = null hides it). */
   priceTag(at, cost, note = '') {
     let el = document.getElementById('priceTag');
@@ -298,11 +344,80 @@ export class Hud {
       const tradable = acting && game.canTrade(r, p.id, island);
       const drag = live && stock[r] > 0;
       return `<div class="res ${d > 0 ? 'up' : d < 0 ? 'down' : ''} ${tradable ? 'tradable' : ''} ${drag ? 'draggable' : ''}" data-res="${r}"
-        title="${RESOURCE_INFO[r].label}${drag ? ' — ' + T("drag onto a player's name to offer it") + (tradable ? ', ' + T('onto another resource to trade {n}:1', { n: BANK_RATE }) : '') : ''}"><div class="pic">${RESOURCE_INFO[r].svg}</div>
+        title="${RESOURCE_INFO[r].label}${drag ? ' — ' + T("drag onto a player's name to offer it") + (tradable ? ', ' + T('onto another product to trade {n}:1', { n: BANK_RATE }) : '') : ''}"><div class="pic">${RESOURCE_INFO[r].svg}</div>
       <div class="n">${stock[r]}</div><div class="lbl">${RESOURCE_INFO[r].label}</div>${tradable ? `<span class="rate">${BANK_RATE}:1</span>` : ''}</div>`;
     }).join('');
     this._shown[key] = { ...stock };
     this._bindDrag(list, game, island);
+  }
+
+  // ---------- workers: card under the goods, and the card of a tile ----------
+  /** Free workers, food basket and loyalty chest of the player. */
+  _workers(game, p, acting) {
+    const card = document.getElementById('workers');
+    card.hidden = game.phase === 'setup';
+    if (card.hidden) return;
+    const col = PLAYERS[p.id].color, w = p.workers, count = game.workerCount(p.id), room = game.workerRoom(p.id);
+    const full = count >= room, can = acting && game.canManage && w.free > 0;
+    document.getElementById('workerCount').textContent = T('{a} of {b}', { a: count, b: room });
+    document.getElementById('workerCount').title = T('Workers you have · workers your towns and cities have room for');
+    card.querySelector('.crew').innerHTML = `
+      <div class="bucket free ${can ? 'draggable' : ''}" title="${T('Drag a free worker onto a number on the map, or click the number')}">
+        <div class="pic">${workerIcon(col)}</div><div class="n">${w.free}</div><div class="lbl">${T('ready')}</div></div>
+      <div class="bucket" id="basket" title="${T('Food basket: bread counts {a}, cheese {b}. {n} food bring a new worker.', { a: FOOD.grain, b: FOOD.wool, n: WORKER_FOOD })}">
+        <div class="pic">${basketIcon()}</div><div class="n">${p.food}<small>/${WORKER_FOOD}</small></div><div class="lbl">${T('Food')}</div></div>
+      <div class="bucket" id="chest" title="${T('Loyalty chest: 2 crystals make 1 loyalty. Winning over one of your workers costs others {n} crystal(s).', { n: game.workerPrice(p.id) })}">
+        <div class="pic">${chestIcon()}</div><div class="n">${num(game.loyalty(p.id))}</div><div class="lbl">${T('Loyalty')}</div></div>`;
+    card.querySelector('.card-note').textContent = !acting ? T('Wait for your turn') : w.free > 0 ? T('Click a number on the map to place a free worker')
+      : full ? T('No room: build a town or upgrade one to a city')
+      : T('Drag bread or cheese to the basket, crystals to the chest');
+    const free = card.querySelector('.free');
+    if (can) free.onpointerdown = (ev) => this._dragWorker(ev, free);
+  }
+
+  /** Drag a free worker onto a number token. */
+  _dragWorker(ev, el) {
+    ev.preventDefault();
+    const ghost = document.createElement('div');
+    ghost.className = 'drag-ghost worker-ghost';
+    ghost.innerHTML = el.querySelector('.pic').innerHTML;
+    document.body.appendChild(ghost);
+    this.onWorkerHint(true);
+    const move = (e) => {
+      ghost.style.left = `${e.clientX}px`; ghost.style.top = `${e.clientY}px`;
+      ghost.classList.toggle('ok', this.workerSpotAt(e) >= 0);
+    };
+    const end = (e) => {
+      for (const [n, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end]]) window.removeEventListener(n, f);
+      ghost.remove();
+      this.onWorkerHint(false);
+      const ci = e.type === 'pointerup' ? this.workerSpotAt(e) : -1;
+      if (ci >= 0) this.onWorker(ci, 1);
+    };
+    move(ev);
+    for (const [n, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end]]) window.addEventListener(n, f);
+  }
+
+  /** Card over a tile: move your workers here, win over those of others. */
+  _tileCard(game, ci) {
+    const p = this.viewer(game), acting = (this.perspective()?.acting ?? true) && game.canManage;
+    const info = RESOURCE_INFO[TILE_RESOURCE[game.cells[ci].type]], mine = game.workersAt(ci, p.id);
+    const wait = game.winner ? '' : T('Wait for your turn');
+    const no = acting ? game.workerBlocker(ci, p.id) : wait;
+    const near = game.workTiles(p.id).has(ci);
+    const dot = (q) => `<span class="dot" style="background:${PLAYERS[q.id].color}"></span>`;
+    const others = game.players.filter((q) => q !== p && game.workersAt(ci, q.id)).map((q) => {
+      const why = acting ? game.winOverBlocker(ci, q.id) : wait;
+      return `<div class="tc-row">${dot(q)}<span class="tc-name">${escapeHtml(q.name)}</span><b>${game.workersAt(ci, q.id)}</b>${workerIcon(PLAYERS[q.id].color)}
+        <button class="tc-win" data-pid="${q.id}" ${why ? 'disabled' : ''} title="${escapeHtml(why ?? T('Win over one worker for {n} crystal(s)', { n: game.workerPrice(q.id) }))}">${T('Win over')} <b>${game.workerPrice(q.id)}</b>${RESOURCE_INFO.ore.svg}</button></div>`;
+    }).join('');
+    return `<div class="tile-card" style="--tc:${PLAYERS[p.id].color}">
+      <div class="tc-head">${info.svg}<b>${info.label}</b><button class="tc-close" title="${T('Close')}">×</button></div>
+      <div class="tc-row">${dot(p)}<span class="tc-name">${escapeHtml(p.name)}</span>
+        <button class="tc-step" data-n="-1" ${acting && mine ? '' : 'disabled'} aria-label="${T('Take a worker back')}">−</button>
+        <b>${mine}</b>${workerIcon(PLAYERS[p.id].color)}
+        <button class="tc-step" data-n="1" ${no ? 'disabled' : ''} aria-label="${T('Put a worker here')}">+</button></div>
+      ${others}<small>${no && !(near && mine >= WORKERS_PER_TILE) ? escapeHtml(no) : T('Each worker here brings you 1 more')}</small></div>`;
   }
 
   /**
@@ -310,6 +425,7 @@ export class Hud {
    *   another card of the same island  -> 4:1 bank trade
    *   another player's name tag         -> +1 to a trade offer
    *   one of your ships docked here     -> load 1 onto the ship
+   *   the food basket / loyalty chest   -> put 1 in
    */
   _bindDrag(list, game, island) {
     list.querySelectorAll('.res.draggable').forEach((card) => {
@@ -326,12 +442,13 @@ export class Hud {
           ...(bank ? [...list.querySelectorAll('.res')].filter((c) => c.dataset.res !== from) : []),
           ...[...document.querySelectorAll('#scoreboard .score')].filter((c) => game.canOffer(c.dataset.pid, from, island)),
           ...[...document.querySelectorAll('.ship-chip')].filter((c) => +c.dataset.island === island),
+          ...(game.basketBlocker(from, island) ? [] : [document.getElementById(from === 'ore' ? 'chest' : 'basket')]),
         ];
         targets.forEach((c) => c.classList.add('drop-ok'));
         card.classList.add('dragging');
         let over = null;
         const hover = (e) => {
-          const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.res, .score, .ship-chip');
+          const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.res, .score, .ship-chip, .bucket');
           over = el && targets.includes(el) ? el : null;
           targets.forEach((c) => c.classList.toggle('drop-over', c === over));
           label.textContent = over?.classList.contains('res') ? `−${BANK_RATE}` : '−1';
@@ -346,6 +463,7 @@ export class Hud {
           if (!over) return;
           if (over.classList.contains('res')) this.onTrade(from, over.dataset.res, island);
           else if (over.classList.contains('score')) this.onOffer(over.dataset.pid, from, island);
+          else if (over.classList.contains('bucket')) this.onFill(from, island);
           else this.onLoad(+over.dataset.ship, from, island);
         };
         move(ev);
@@ -384,6 +502,7 @@ export class Hud {
           ${pirateIcon()}<span>${T('Rob!')}</span>${loot ? `<span class="loot">${loot}</span>` : `<span class="loot empty">${T('empty hold')}</span>`}</button>` });
       }
     }
+    if (this.openTile >= 0) items.push({ key: `tile:${this.openTile}`, tile: this.openTile, html: this._tileCard(game, this.openTile) });
     const keep = new Set(items.map((i) => i.key));
     for (const el of [...this.overlays.children]) if (!keep.has(el.dataset.key)) el.remove();
     for (const it of items) {
@@ -395,6 +514,12 @@ export class Hud {
         el.querySelector('.helm').onclick = () => this.onSelectShip(it.ship);
         el.querySelectorAll('.cargo').forEach((b) => { b.onclick = () => this.onUnload(it.ship, b.dataset.res); });
         el.querySelector('.rob')?.addEventListener('click', () => this.onRob(it.ship));
+      }
+      if (it.tile != null) {
+        el.classList.add('front');
+        el.querySelector('.tc-close').onclick = () => this.onCloseTile();
+        el.querySelectorAll('.tc-step').forEach((b) => { b.onclick = () => this.onWorker(it.tile, +b.dataset.n); });
+        el.querySelectorAll('.tc-win').forEach((b) => { b.onclick = () => this.onWinOver(it.tile, b.dataset.pid); });
       }
       if (it.target != null) el.querySelector('.rob-target').onclick = () => this.onRobTarget(it.target);
     }
@@ -468,7 +593,7 @@ export class Hud {
         <div class="modal-btns ${buttons.length > 2 ? 'stack' : ''}">${buttons.map((b, i) => `<button class="btn ${b.cls || 'btn-ghost'}" data-i="${i}">${escapeHtml(b.label)}</button>`).join('')}</div></div>`;
       const done = (b) => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 180); window.removeEventListener('keydown', key); if (this._modal?.wrap === wrap) this._modal = null; resolve(b.id); };
       this._modal = { wrap, tag, cancel: () => done({ id: null }) };
-      const key = (e) => { if (e.key === 'Escape') done(buttons[0]); if (e.key === 'Enter' && e.target.tagName !== 'SELECT') done(buttons[buttons.length - 1]); };
+      const key = (e) => { if (e.key === 'Escape' && !e.repeat) done(buttons[0]); if (e.key === 'Enter' && e.target.tagName !== 'SELECT') done(buttons[buttons.length - 1]); };
       wrap.addEventListener('click', (e) => {
         if (e.target === wrap) done(buttons[0]);
         const i = e.target.closest('button[data-i]')?.dataset.i;
@@ -523,7 +648,7 @@ export class Hud {
       <div class="splash-turn">${T('Turn {n}', { n: game.turn })}${game.phase === 'setup' ? '' : ' · ' + T('Round {n}', { n: game.round })}</div>
       <h2>${escapeHtml(p.name)}</h2><p>${T(game.phase !== 'setup' ? "It's your turn — roll the dice!"
         : game.setupRound === 1 ? 'Place your first town and two roads'
-        : 'Place your second town and two roads — it pays out resources!')}</p></div>`;
+        : 'Place your second town and two roads — it brings goods!')}</p></div>`;
   }
 
   toast(msg) {
@@ -540,4 +665,5 @@ export class Hud {
   }
 }
 
+const num = (n) => n.toLocaleString(lang);
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

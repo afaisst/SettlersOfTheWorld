@@ -30,6 +30,7 @@ export class Workshop {
     const q = document.getElementById('quality');
     q.onchange = () => engine.applyQuality(q.value);
     document.getElementById('autorotate').onchange = (e) => { engine.rig.autoRotate = e.target.checked; };
+    for (const id of ['worked', 'stopped']) document.getElementById(id).onchange = () => this.showWorks();
     document.getElementById('backToMenu').onclick = () => { this.hide(); onBack(); };
   }
 
@@ -65,11 +66,18 @@ export class Workshop {
     }
   }
 
+  /** Production buildings on all tiles, or (with demo pieces) only next to a settlement as in the game. */
+  showWorks(opts) {
+    const on = document.getElementById('worked').checked, stopped = document.getElementById('stopped').checked;
+    this.engine.tiles.forEach((t, ci) => { t.setWorked?.(on && (!this.touched || this.touched.has(ci)), opts); t.setStopped?.(stopped); });
+  }
+
   build() {
     const { engine } = this;
     const cells = this.cells();
     const tiles = engine.buildMap(cells, { seed: this.seed });
     const { layout } = this.state;
+    this.touched = null;
     if (layout === 'pieces' || layout === 'island-pieces') {
       const graph = buildBoardGraph(cells);
       const players = layout === 'pieces' ? ['red', 'blue'] : ['red', 'blue', 'white', 'purple'];
@@ -78,7 +86,9 @@ export class Workshop {
       root.name = 'pieces';
       engine.board.add(root);
       buildPieces(root, tiles, graph, state, cells);
+      this.touched = new Set([...state.settlements.keys()].flatMap((vi) => graph.vertices[vi].cells));
     }
+    this.showWorks({ instant: true });
     engine.fitShadowCamera({ single: 2.4, pieces: 3.6, island: 7, 'island-pieces': 7 }[layout] ?? 5.5);
     if (layout === 'single') engine.rig.setRange(1.6, 7);
     else if (layout === 'island' || layout === 'island-pieces') engine.rig.setRange(6, 26);

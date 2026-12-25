@@ -11,6 +11,15 @@ export const windUniforms = {
   uWindDir: { value: new THREE.Vector2(1, 0.35).normalize() },
 };
 
+// Fast graphics: plants stand still (their shaders are compiled without any wind).
+const swaying = new Set();
+let still = false;
+export function setWindStill(on) {
+  if (on === still) return;
+  still = on;
+  for (const m of swaying) m.dispose(); // compiled anew when next drawn (needsUpdate would keep the old uniforms: no wind after switching back)
+}
+
 /**
  * @param material  any built-in three.js material
  * @param bend      sway amount at local height 1
@@ -19,7 +28,9 @@ export const windUniforms = {
  * @param sheen     brightens tips as a wave passes — makes wind visible on meadows
  */
 export function applyWind(material, { bend = 0.06, flutter = 0.0, waves = 0.0, sheen = 0.0 } = {}) {
+  swaying.add(material);
   material.onBeforeCompile = (shader) => {
+    if (still) return;
     shader.uniforms.uTime = windUniforms.uTime;
     shader.uniforms.uWindStrength = windUniforms.uWindStrength;
     shader.uniforms.uWindDir = windUniforms.uWindDir;
@@ -66,7 +77,7 @@ export function applyWind(material, { bend = 0.06, flutter = 0.0, waves = 0.0, s
         `
       );
   };
-  material.customProgramCacheKey = () => `wind-${bend}-${flutter}-${waves}-${sheen}-${material.type}`;
+  material.customProgramCacheKey = () => still ? `still-${material.type}` : `wind-${bend}-${flutter}-${waves}-${sheen}-${material.type}`;
   return material;
 }
 

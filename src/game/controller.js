@@ -19,14 +19,14 @@ import { Fireworks } from './fireworks.js';
 import { t as T, lang } from '../i18n.js';
 import { createTokens } from './tokens.js';
 import { createWeatherFX } from './weather.js';
-import { Game, COSTS, BANK_RATE } from './game.js';
+import { Game, COSTS, BANK_RATE, BUILD_WORKERS, TILE_RESOURCE } from './game.js';
 import { Placer } from './interaction.js';
 import { Menu } from './menu.js';
 import { Hud } from './hud.js';
 import { Connection } from '../net/connection.js';
 import { NetPlay } from '../net/netplay.js';
 import { Lobby } from '../net/lobby.js';
-import { RESOURCE_INFO, cityIcon as castleIcon } from './icons.js';
+import { RESOURCE_INFO, workerIcon, cityIcon as castleIcon } from './icons.js';
 
 const SHADOW_EXTENT = 7;
 const SAVE_KEY = 'sotw-save';
@@ -50,10 +50,10 @@ export class GameController {
     this.tornadoViews = new Map(); // tornado id -> TornadoView
     this.turnRings = new TurnRings(engine.board);
     this.fireworks = new Fireworks(engine.board);
-    // hovering a town, city or ship names its empire
-    engine.canvas.addEventListener('pointermove', (e) => this.hoverPiece(e));
-    engine.canvas.addEventListener('pointerleave', () => this.hud.pieceTag(null));
-    engine.canvas.addEventListener('pointerdown', () => this.hud.pieceTag(null));
+    // hovering a town, city or ship names its empire, a number token tells what its tile makes
+    this._mouse = null; // last mouse position over the map (the map may move under a resting mouse)
+    engine.canvas.addEventListener('pointermove', (e) => { this._mouse = e.buttons ? null : { clientX: e.clientX, clientY: e.clientY }; this.hoverPiece(e); });
+    for (const ev of ['pointerleave', 'pointerdown']) engine.canvas.addEventListener(ev, () => { this._mouse = null; this.hud.pieceTag(null); });
     this.minimap = new Minimap(engine, { onPan: (x, z) => { engine.rig._tween = null; engine.rig.lookAt(x, z); } });
     this.selectedShip = null;
     this._focusT = 0;
@@ -67,16 +67,17 @@ export class GameController {
       for (const v of this.tornadoViews.values()) v.update(t, dt);
       if (this.game) this.minimap.update(dt, this.game, this.cells, this.world.radius);
       for (const fx of this.weatherFX.values()) fx.update(t, dt);
-      if (this.game) { this.placeOverlays(); if ((this._focusT += dt) > 0.3) { this._focusT = 0; this.trackFocus(); } }
+      if (this.game) { this.placeOverlays(); if ((this._focusT += dt) > 0.3) { this._focusT = 0; this.trackFocus(); if (this._mouse && !this.hud.el.hidden) this.hoverPiece(this._mouse); } }
     });
     this.placer = new Placer(engine, { onPlace: (tool, id) => { if (this.net.mayAct()) tool === 'sail' ? this.sail(id) : this.place(tool, id); } });
     this.placer.onCancel = () => this.setTool(null);
     this.placer.onHover = (tool, id, pos) => this.showPrice(tool, id, pos);
-    this.placer.onBoardClick = (pt) => {
-      if (!this.net.acting) return;
+    this.placer.onBoardClick = (pt, ev) => {
       const id = this.shipsView.pick(pt);
+      if (!this.net.acting) { this.openTile(this.tokenAt(ev)); return; } // (over WiFi: looking is always allowed)
       if (this.robbingShip != null) { if (id != null && this.game.robTargets(this.robbingShip).includes(id)) this.rob(id); return; }
       if (id != null && this.game?.ships.get(id)?.player === this.game.player.id) this.selectShip(id);
+      else this.openTile(this.tokenAt(ev));
     };
     const conn = new Connection();
     this.net = new NetPlay(this, conn);
@@ -94,9 +95,16 @@ export class GameController {
       onBuildShip: act((vi) => this.buildShip(vi)),
       onRob: act((id) => this.startRob(id)),
       onRobTarget: act((tid) => this.rob(tid)),
+      onFill: act((res, island) => this.fill(res, island)),
+      onWorker: act((ci, n) => this.moveWorker(ci, n)),
+      onWinOver: act((ci, pid) => this.winOver(ci, pid)),
+      onCloseTile: () => this.openTile(-1),
+      onWorkerHint: (on) => this.showWorkers(on),
+      workerSpotAt: (e) => { const ci = this.tokenAt(e); return this.game?.workerSpots().includes(ci) ? ci : -1; },
       onEndTurn: act(() => this.endTurn()),
       onHelp: (v) => this.net.help(v),
       onMenu: () => this.openGameMenu(),
+      onEscape: () => this.escape(),
     });
     this.menu = new Menu({
       quality: engine.quality,
@@ -156,6 +164,7 @@ export class GameController {
   /** Show tiles & tokens of revealed cells, hide the rest (fog covers them). */
   showRevealed(revealed) {
     this.engine.tiles.forEach((t, ci) => { t.group.visible = revealed.has(ci); });
+    this.engine.trimSea();
     this.tokens.setRevealed(revealed);
   }
 
@@ -165,6 +174,7 @@ export class GameController {
     const g = this.game;
     this.fog.reveal(cis);
     for (const ci of cis) this.engine.tiles[ci].group.visible = true;
+    this.engine.trimSea();
     this.tokens.setRevealed(g.revealed);
     this.syncTornados();
     const isl = [...new Set(cis.map((ci) => this.cells[ci].island).filter((i) => i != null && !this.discovered.has(i)))];
@@ -196,11 +206,15 @@ export class GameController {
     rig.turnTo(rig.targetAzimuth, 2.2, Math.max(rig.targetZoom, 0.5), { x: rig.goal.x, z: rig.goal.z });
   }
 
-  /** Name tag of the empire owning the town / city / ship under the mouse. */
+  /** Tag at the mouse: what a number token's tile makes, or the empire owning the town / city / ship. */
   hoverPiece(e) {
     const g = this.game;
     if (!g || e.buttons) { this.hud.pieceTag(null); return; }
     const pt = this.placer._boardPoint(e);
+    const placing = !!pt && !!this.placer.tool && this.placer._nearest(pt) >= 0; // the price tag shows there
+    const ci = placing ? -1 : this.tokenAt(e);
+    const at = { x: e.clientX, y: e.clientY };
+    if (ci >= 0 && !this.tokens.faint) { this.tileTag(at, ci); return; }
     if (!pt) { this.hud.pieceTag(null); return; }
     let best = null, bd = 0.3;
     for (const [vi, s] of g.settlements) {
@@ -213,9 +227,71 @@ export class GameController {
       const ship = sid != null && g.ships.get(sid);
       if (ship) best = { pid: ship.player, what: 'ship' };
     }
-    if (!best) { this.hud.pieceTag(null); return; }
-    this.hud.pieceTag({ x: e.clientX, y: e.clientY }, g.playerById(best.pid).name, PLAYERS[best.pid].color, best.what);
+    if (!best) { if (ci >= 0) this.tileTag(at, ci); else this.hud.pieceTag(null); return; }
+    this.hud.pieceTag(at, g.playerById(best.pid).name, PLAYERS[best.pid].color, best.what);
   }
+
+  tileTag(at, ci) {
+    if (ci === this.hud.openTile) { this.hud.pieceTag(null); return; } // (its card says more)
+    const g = this.game, w = g.weather.get(ci);
+    const crews = g.players.map((p) => ({ name: p.name, color: PLAYERS[p.id].color, n: g.workersAt(ci, p.id) })).filter((x) => x.n);
+    this.hud.tileTag(at, this.cells[ci].type, w ? Math.ceil(w.turnsLeft / g.players.length) : 0, crews);
+  }
+
+  // ---------- workers ----------
+  /** Cell whose number token is under the mouse (-1 = none). */
+  tokenAt(e) { return this.tokens?.pick(e.clientX, e.clientY, this.engine.camera, this.engine.canvas.getBoundingClientRect()) ?? -1; }
+
+  /** Open the worker card of a tile (again = close it; -1 = close). */
+  openTile(ci) {
+    const g = this.game;
+    if (!g || g.phase === 'setup' || !TILE_RESOURCE[this.cells[ci]?.type] || ci === this.hud.openTile) ci = -1;
+    if (ci === this.hud.openTile) return;
+    this.hud.openTile = ci;
+    this.hud.pieceTag(null);
+    this.hud.update(g, this.tool);
+  }
+
+  /** The small numbers on the tokens: the workers of the player who looks at this screen, and only theirs. */
+  showWorkers(spots = false) {
+    const g = this.game;
+    if (!g) return;
+    const p = this.hud.viewer(g);
+    this.tokens?.setWorkers(p.workers.at, PLAYERS[p.id].color, spots && this.net.acting ? g.workerSpots() : []);
+  }
+
+  moveWorker(ci, n) {
+    const g = this.game;
+    if (this._rolling || !g) return;
+    if (!g.moveWorker(ci, n)) { if (n > 0) this.hud.toast(g.workerBlocker(ci)); return; }
+    this.net.publish({ k: 'worker' });
+    this.refresh();
+  }
+
+  /** A product dropped on the food basket or the loyalty chest. */
+  fill(res, island) {
+    const g = this.game;
+    if (this._rolling || !g) return;
+    const no = g.basketBlocker(res, island);
+    if (no) { this.hud.toast(no); return; }
+    const r = res === 'ore' ? g.fillChest(island) : g.feed(res, island);
+    this.net.publish({ k: 'fill' });
+    if (r.born) this.hud.toast(T('A new worker has joined you! Click a number on the map to put them to work.'));
+    this.refresh();
+  }
+
+  winOver(ci, pid) {
+    const g = this.game;
+    if (this._rolling || !g) return;
+    const no = g.winOverBlocker(ci, pid);
+    if (no) { this.hud.toast(no); return; }
+    g.winOver(ci, pid);
+    this.net.publish({ k: 'winover', from: pid });
+    this.showWonOver(g.player, pid);
+    this.refresh();
+  }
+
+  showWonOver(actor, from) { this.hud.toast(T('{a} has won over a worker of {b}!', { a: actor.name, b: this.game.playerById(from).name })); }
 
   /** A random open-sea hex the player can see (for the dolphins). */
   dolphinSpot() {
@@ -295,6 +371,7 @@ export class GameController {
       this.weatherFX.set(ci, fx);
       this.engine.tiles[ci].setWeather?.(w.kind);
     }
+    this.syncWorks({ instant: true });
     this.tokens.setWeather(this.game.weather, this.game.players.length);
   }
 
@@ -325,6 +402,16 @@ export class GameController {
     });
     if (choice === 'help') window.open('./help.html', '_blank');
     if (choice === 'exit' && this.net.on) { this.net.conn.leave(); this.showMenu(); }
+  }
+
+  /** Escape: drop what the player picked, else open the menu (a tool the setup picks by itself doesn't count). */
+  escape() {
+    const g = this.game;
+    if (!g || g.winner) return; // (the victory card has its own button, and it leaves the game)
+    const auto = g.phase === 'setup' && this.tool === this.defaultTool();
+    if ((this.tool && !auto) || this.selectedShip != null || this.robbingShip != null) this.setTool(null);
+    else if (this.hud.openTile >= 0) this.openTile(-1);
+    else this.openGameMenu();
   }
 
   leaveWonGame() {
@@ -365,6 +452,7 @@ export class GameController {
     this.hud.pieceTag(null);
     for (const v of this.tornadoViews.values()) v.hide();
     this.hud.focusIsland = 0;
+    this.hud.openTile = -1;
     this.setTool(null);
     this.placer.setGame(null);
     this.hud.hide();
@@ -477,6 +565,7 @@ export class GameController {
     if (ev.k === 'rob') this.showRob(ev.ship, ev, actor);
     if (ev.k === 'sail' && ev.sunk) this.showSunk(ev.lost);
     if (ev.k === 'trade') this.hud.toast(T('{name}: {a} for {b}', { name: actor.name, a: resText({ [ev.from]: BANK_RATE }), b: resText({ [ev.to]: 1 }) }));
+    if (ev.k === 'winover') this.showWonOver(actor, ev.from);
     if (ev.k === 'offer' && ev.to === this.net.me) this.hud.toast(T('{name} offers you {what}. You decide on your turn.', { name: actor.name, what: resText(ev.items) }));
     if (ev.k === 'answer' && ev.from === this.net.me) this.hud.toast(T(ev.ok ? '{name} has accepted your gift.' : '{name} has returned your gift.', { name: g.playerById(ev.to).name }));
     this.setTool(null);
@@ -492,6 +581,7 @@ export class GameController {
   seatAzimuth(i) { return this.baseAz + (i / this.game.players.length) * Math.PI * 2; }
 
   startTurn() {
+    if (!this.net.on) this.hud.openTile = -1;
     if (!this.net.on) {
       // the camera returns to where this player left it last turn (first turn: their seat)
       const m = this.camMemory?.[this.game.player.id];
@@ -546,7 +636,7 @@ export class GameController {
       let msg = 'No free spot for that right now.';
       if (g.phase === 'setup') msg = g.placedThisTurn('town') ? 'Place your two roads next to your town.' : 'Place your town first.';
       else if (!g.rolled) msg = 'Roll the dice first!';
-      else if (g.validSpots(tool, g.player.id, { ignoreCost: true }).length) msg = 'Not enough resources on that island yet.';
+      else if (g.validSpots(tool, g.player.id, { ignoreCost: true }).length) msg = 'Not enough goods on that island yet.';
       else if (tool === 'city') msg = 'Build a town first, then upgrade it to a city.';
       this.hud.toast(T(msg));
       tool = null;
@@ -554,7 +644,9 @@ export class GameController {
     this.tool = tool;
     this.placer.setTool(tool, tool === 'sail' ? { spots: g.shipMoves(this.selectedShip) } : {});
     this.hud.selectedShip = this.selectedShip;
+    if (tool) this.hud.openTile = -1;
     this.hud.update(this.game, tool);
+    this.showWorkers();
   }
 
   /** Refresh HUD, markers and ship models after any change to the state. */
@@ -647,7 +739,7 @@ export class GameController {
     if (this._rolling) return;
     const ship = g.buildShip(vi);
     if (!ship) {
-      this.hud.toast(T(g.player.supply.ship <= 0 ? 'You have no ships left.' : 'A ship costs 2 lumber and 1 wool from this island.'));
+      this.hud.toast(g.player.supply.ship <= 0 ? T('You have no ships left.') : T('A ship costs {what} from this island.', { what: resText(COSTS.ship) }));
       return;
     }
     this.net.publish({ k: 'ship' });
@@ -678,6 +770,11 @@ export class GameController {
     this.hud.placeOverlays((key) => {
       const [kind, id] = key.split(':');
       if (kind === 'ship') return this.shipsView.screenPos(+id, cam);
+      if (kind === 'tile') {
+        const w = axialToWorld(this.cells[+id].q, this.cells[+id].r);
+        v3.set(w.x, 0.9, w.z).project(cam);
+        return v3.z > 1 ? null : { x: (v3.x + 1) / 2 * innerWidth, y: (1 - v3.y) / 2 * innerHeight };
+      }
       const v = this.graph.vertices[+id];
       let sx = 0, sz = 0;
       for (const ci of g.waterAt(+id)) { const c = axialToWorld(this.cells[ci].q, this.cells[ci].r); sx += c.x - v.x; sz += c.z - v.z; }
@@ -730,6 +827,10 @@ export class GameController {
     if (gained.length) {
       const v = this.graph.vertices[id];
       gained.forEach(([res, n], k) => this.popupAt(v.x, v.z, res, n, actor.id, k * 0.25, k));
+    }
+    if (v0) { // every town and city brings a worker
+      const p = new THREE.Vector3(v0.x, 0.45, v0.z).project(this.engine.camera);
+      this.hud.popup((p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight + 34, `+${BUILD_WORKERS}${workerIcon(PLAYERS[actor.id].color)}`, PLAYERS[actor.id].color, 0.2);
     }
     if (g.winner) this.showWinner();
   }
@@ -856,7 +957,7 @@ export class GameController {
     const tile = this.engine.tiles[ci];
     tile.group.updateMatrixWorld(true);
     const meshes = [];
-    tile.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) meshes.push(o); });
+    for (const o of tile.group.children) if (o.isMesh && !o.isInstancedMesh && o.visible) meshes.push(o); // the ground and old huts, not the production building
     const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), o = new THREE.Vector3();
     return (x, z) => {
       ray.set(o.set(x, 5, z), down);
@@ -872,12 +973,15 @@ export class GameController {
     this.engine.scene.add(fx.group);
     this.weatherFX.set(w.ci, fx);
     this.engine.tiles[w.ci].setWeather?.(w.kind);
+    this.syncWorks();
     this.tokens?.setWeather(this.game.weather, this.game.players.length);
     this.hud.weatherBanner(w, (pid) => this.game.playerById(pid).name);
     // losses: red "-n" bubbles over the struck tile
     const p = new THREE.Vector3(x, 0.6, z).project(this.engine.camera);
     const sx = (p.x + 1) / 2 * innerWidth, sy = (1 - p.y) / 2 * innerHeight;
     w.losses.forEach((l, i) => { if (l.n) this.hud.popup(sx + (i - (w.losses.length - 1) / 2) * 70, sy, `−${l.n}${RESOURCE_INFO[l.res].svg}`, PLAYERS[l.pid].color, 0.4 + i * 0.2); });
+    w.deaths?.forEach((pid, i) => this.hud.popup(sx + (i - (w.deaths.length - 1) / 2) * 70, sy + 44, `−1${workerIcon(PLAYERS[pid].color)}`, PLAYERS[pid].color, 0.8 + i * 0.2));
+    this.showWorkers();
   }
 
   /** Remove effects whose weather has worn off; refresh badges. */
@@ -888,12 +992,27 @@ export class GameController {
       this.weatherFX.delete(ci);
       this.engine.tiles[ci]?.setWeather?.(null);
     }
+    this.syncWorks();
     if (this.game) this.tokens?.setWeather(this.game.weather, this.game.players.length);
+  }
+
+  /**
+   * Production buildings: one on every tile that a town or castle touches; they stand still in bad weather.
+   * Always worked out from the game state, so loading, undo and moves from other computers need nothing extra.
+   */
+  syncWorks({ instant = false } = {}) {
+    const g = this.game;
+    if (!g) return;
+    this.engine.tiles.forEach((t, ci) => {
+      t.setWorked?.(g.isWorked(ci), { instant });
+      t.setStopped?.(g.weather.has(ci));
+    });
   }
 
   /** Re-render all pieces from the game state (gates/junctions adapt to new roads). */
   rebuildPieces() {
     const board = this.engine.board;
+    const first = !this.piecesRoot;
     if (this.piecesRoot) {
       board.remove(this.piecesRoot);
       this.piecesRoot.traverse((o) => { if ((o.isMesh || o.isLineSegments) && !o.geometry.userData.shared) o.geometry.dispose(); });
@@ -902,6 +1021,7 @@ export class GameController {
     this.piecesRoot.name = 'pieces';
     board.add(this.piecesRoot);
     buildPieces(this.piecesRoot, this.engine.tiles, this.graph, this.game, this.cells, { cleared: this.game.cleared });
+    this.syncWorks({ instant: first }); // (a loaded game shows its buildings right away)
     this.shipsView.sync(this.game);
   }
 }

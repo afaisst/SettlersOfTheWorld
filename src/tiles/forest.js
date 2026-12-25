@@ -1,4 +1,4 @@
-// FOREST tile (resource: wood / lumber).
+// FOREST tile (product: timber).
 // Mixed conifer forest on gently rolling, mossy ground, with undergrowth,
 // mossy boulders, a fallen log, and a small central clearing with a log pile
 // and stumps. The clearing is kept open on purpose: the number token will
@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { mulberry32, createNoise2D, fbm, lerp, clamp, smoothstep } from '../core/noise.js';
 import { createHexTerrainGeometry, createTileBody, edgeFalloff, hexNorm } from './hexGeometry.js';
 import { getMaterials } from './materials.js';
+import { createWorks } from './works.js';
 import {
   coniferGeometry, deciduousGeometry, bushGeometry, rockGeometry,
   logPileGeometry, stumpGeometry, fallenLogGeometry, hutGeometry,
@@ -115,6 +116,7 @@ export function createForestTile({ seed = 1, radius = 0.97 } = {}) {
       cabin.position.set(cx, heightFn(cx, cz) - 0.004, cz);
       cabin.rotation.y = Math.atan2(-cx, -cz);
       cabin.scale.setScalar(0.14);
+      cabin.name = 'cabin';
       cabin.castShadow = cabin.receiveShadow = true;
       group.add(cabin);
       placed.push({ x: cx, z: cz, r: 0.15 });
@@ -223,11 +225,19 @@ export function createForestTile({ seed = 1, radius = 0.97 } = {}) {
     group.add(mesh);
   }
 
+  const works = createWorks('forest', {
+    group, heightFn, radius, seed,
+    avoid: cabinPos ? [{ ...cabinPos, r: 0.13 }] : [],
+    manMade: (o) => o.name === 'cabin' || /^(logpile|stump)/.test(o.name),
+  });
+
   return {
     group,
     type: 'forest',
-    update() {},
-    dispose() { terrain.geometry.dispose(); },
+    update(time, dt) { works.update(dt); },
+    dispose() { terrain.geometry.dispose(); works.dispose(); },
+    setWorked: works.setWorked,
+    setStopped: works.setStopped,
     /** Fire: trees and bushes turn charred; null restores their colours. */
     setWeather(kind) {
       group.children.forEach((o) => {

@@ -1,5 +1,5 @@
 #!/usr/bin/perl
-# Settlers of the World - host program for playing together on the same WiFi.
+# Sailors of the World - host program for playing together on the same WiFi.
 #
 # A page in a browser cannot accept connections from other computers, so one computer runs this small program. It
 #   1. hands out the game files, so the others only open an address in their browser (nothing to install), and
@@ -315,7 +315,7 @@ sub parse {
 sub drop { my $c = shift; $sel_r->remove($c->{s}); delete $C{$c->{no}}; close $c->{s} }
 
 my $url = "http://" . ($ADDR[0] // '127.0.0.1') . ":$PORT";
-print "\n  Settlers of the World - play together on the same WiFi\n  ------------------------------------------------------\n";
+print "\n  Sailors of the World - play together on the same WiFi\n  -----------------------------------------------------\n";
 print "  The others open this address in their browser:\n\n      $url\n\n";
 print "      (if that does not work: " . join(', ', map { "http://$_:$PORT" } @ADDR[1 .. $#ADDR]) . ")\n\n" if @ADDR > 1;
 print "  No network found - connect this computer to the WiFi first.\n\n" unless @ADDR;

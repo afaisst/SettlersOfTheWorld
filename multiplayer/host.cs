@@ -1,4 +1,4 @@
-// Settlers of the World - host program for playing together on the same WiFi, for Windows.
+// Sailors of the World - host program for playing together on the same WiFi, for Windows.
 //
 // The same program as host.pl (which Macs and Linux use, because Windows has no Perl): it hands out the game files and passes
 // the players' moves on. THE MESSAGES ARE DESCRIBED AT THE TOP OF host.pl - whatever is changed there has to be changed here
@@ -437,7 +437,7 @@ public static class SettlersHost {
       SetThreadExecutionState(0x80000001);                                                                                // keeps the computer awake meanwhile
     }
     new Thread(Accept) { IsBackground = true }.Start(l);
-    Console.WriteLine("\n  Settlers of the World - play together on the same WiFi\n  ------------------------------------------------------");
+    Console.WriteLine("\n  Sailors of the World - play together on the same WiFi\n  -----------------------------------------------------");
     if (addr.Count > 0) Console.WriteLine("  The others open this address in their browser:\n\n      http://" + addr[0] + ":" + port + "\n");
     else Console.WriteLine("  No network found - connect this computer to the WiFi first.\n");
     if (addr.Count > 1) Console.WriteLine("      (if that does not work: " + string.Join(", ", addr.Skip(1).Select(x => "http://" + x + ":" + port).ToArray()) + ")\n");

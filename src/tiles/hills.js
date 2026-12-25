@@ -1,4 +1,4 @@
-// HILLS tile (resource: brick / clay).
+// HILLS tile (product: pottery).
 // Rolling brown hills with dry grass, cut by terraced open clay pits in
 // orange-red earth, mine adits dug into the hillsides, and — on some tiles —
 // a brick works with a bottle kiln and stacks of drying bricks.
@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mulberry32, createNoise2D, fbm, lerp, clamp, smoothstep } from '../core/noise.js';
 import { createHexTerrainGeometry, createTileBody, edgeFalloff, hexNorm } from './hexGeometry.js';
 import { getMaterials, buildInstanced, createScatter } from './materials.js';
+import { createWorks } from './works.js';
 import {
   grassTuftGeometry, bushGeometry, rockGeometry, deciduousGeometry,
   mineEntranceGeometry, kilnGeometry, brickStackGeometry,
@@ -146,6 +147,7 @@ export function createHillsTile({ seed = 1, radius = 0.97 } = {}) {
     mine.position.set(x, heightFn(fx, fz) - 0.004, z);
     mine.rotation.y = face;
     mine.scale.setScalar(sc);
+    mine.name = 'adit';
     mine.castShadow = mine.receiveShadow = true;
     group.add(mine);
     // tailings heap of red earth in front
@@ -211,10 +213,18 @@ export function createHillsTile({ seed = 1, radius = 0.97 } = {}) {
 
   buildInstanced(scatter.buckets, group);
 
+  const works = createWorks('hills', {
+    group, heightFn, radius, seed,
+    avoid: obstacles.map((o, i) => ({ ...o, hard: i < pits.length })),
+    manMade: (o) => /^(adit|tailings|kiln|bricks)/.test(o.name),
+  });
+
   return {
     group,
     type: 'hills',
-    update() {},
-    dispose() { disposables.forEach((g) => g.dispose()); },
+    update(time, dt) { works.update(dt); },
+    dispose() { disposables.forEach((g) => g.dispose()); works.dispose(); },
+    setWorked: works.setWorked,
+    setStopped: works.setStopped,
   };
 }

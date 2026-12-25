@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { applyWind, windDepthMaterial } from './wind.js';
 import { getGroundDetailTexture } from './hexGeometry.js';
+import { allowPlainLight } from './lighting.js';
 
 let mats = null;
 
@@ -28,6 +29,7 @@ export function getMaterials() {
     rockSmooth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
     water: new THREE.MeshStandardMaterial({ color: '#3b5a5e', roughness: 0.08, metalness: 0.0, transparent: true, opacity: 0.88 }),
   };
+  for (const k of ['tree', 'bush', 'grass', 'wheat', 'flower', 'solid', 'animal', 'ground', 'rockGround', 'rockSmooth']) allowPlainLight(mats[k]);
   return mats;
 }
 
@@ -37,7 +39,7 @@ export function buildInstanced(buckets, group) {
   for (const [key, b] of buckets) {
     // small, numerous props get a level of detail: their instances are shuffled
     // so any prefix is an even random subset -> far away we just draw fewer
-    const lod = /^(grass|wheat|stubble|flower|reeds|bush)/.test(key) ? (/^(wheat|bush)/.test(key) ? 'mid' : 'fine') : null;
+    const lod = /^(grass|wheat|stubble|flower|wildflower|reeds|bush)/.test(key) ? (/^(wheat|bush)/.test(key) ? 'mid' : 'fine') : null;
     if (lod) {
       let h = 2166136261; for (const ch of key) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
       const l = b.list;

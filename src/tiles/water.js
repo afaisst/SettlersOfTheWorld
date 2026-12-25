@@ -170,6 +170,7 @@ export function createWaterTile({ seed = 1, radius = 1.0, landEdges = [false, fa
   return {
     group,
     type: 'water',
+    body, // its sides only show where the map ends (see engine.trimSea)
     update() {},
     dispose() { mat.dispose(); },
   };

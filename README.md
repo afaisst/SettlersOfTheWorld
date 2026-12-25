@@ -1,4 +1,4 @@
-# Settlers of the World
+# Sailors of the World
 
 A cozy, hand-crafted hex strategy game for 2–4 players, on one screen or over WiFi, made with
 [three.js](https://threejs.org). Build roads, towns and cities on a 3D island,
@@ -28,12 +28,17 @@ Runs right in your browser: no install, no account, no build step.
 - **Hand-crafted 3D tiles**: forests with swaying trees, pastures with grazing
   sheep, wheat fields, clay hills and snowy mountains, with an animated sea and
   surf along the shores.
+- **Nature comes alive**: untouched land is pure nature. As soon as a town or
+  castle touches a tile, a sawmill, pottery, dairy, bakery or crystal mine goes
+  up there. Bad weather brings it to a standstill.
 - **A world to explore**: choose how many islands and how big. Everything
   beyond your home island is hidden under fog of war until a ship reveals it.
 - **Ships**: build ships, load them with goods, sail them to other islands and
-  found new settlements there. Each island keeps its own resources.
+  found new settlements there. Each island keeps its own goods.
 - **Piracy and tornados**: rob enemy ships on the same hex, and dodge the
   storms that roam the sea and sink anything they hit.
+- **Workers**: feed bread and cheese into the basket to gain workers, send them to
+  tiles to bring in more, and win over your rivals' workers with crystals.
 - **Weather**: bad-weather events at easy, medium or hard frequency.
 - **Play together** at one computer, or each on your own computer in the same
   WiFi.
@@ -129,8 +134,8 @@ Click **How to play** in the start menu (or open [the rules page](https://afaiss
 illustrated rules. The numbers on that page (costs, points, chances, supplies)
 are read straight from the game code, so they are always current.
 
-In short: roll the dice, collect resources from the tiles next to your
-settlements, and spend them on roads, towns, cities and ships. The first
+In short: roll the dice, collect goods (timber, pottery, cheese, bread and
+crystal) from the tiles next to your settlements, and spend them on roads, towns, cities and ships. The first
 empire to reach the chosen number of victory points (3–20, default 10) wins.
 
 ### Controls
@@ -141,11 +146,13 @@ empire to reach the chosen number of victory points (3–20, default 10) wins.
 | Rotate the map      | Shift + drag                       |
 | Zoom                | Mouse wheel / trackpad pinch       |
 | Build / select      | Click                              |
+| Place workers       | Click a number on the map          |
 | Jump on the map     | Click or drag on the minimap       |
 | Menu (save, graphics, exit) | **Menu** button in the game |
 
 The **Graphics** setting (High / Balanced / Fast) in the start menu and game menu helps on slower
-machines.
+machines. Balanced and Fast use simpler lighting on the ground and plants and draw about 60 pictures
+per second at most; in Fast the plants also stand still.
 
 ## Project structure
 
@@ -165,7 +172,7 @@ src/
   help.js           builds the rules page from the game's rule constants
   core/             renderer, camera, noise and terrain helpers
   board/            hex layout and the vertex/edge board graph
-  tiles/            the 3D terrain tiles, water and props
+  tiles/            the 3D terrain tiles, water, props and production buildings
   pieces/           roads, towns, cities, ships and flags
   game/             rules (game.js), turn flow (controller.js), HUD, menu,
                     map generation, fog, weather, tornados, fireworks, minimap…

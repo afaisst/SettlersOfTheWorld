@@ -7,13 +7,22 @@
 //          No dice, building is free.
 // MAIN   — a turn = roll the dice (mandatory, once) → build (costs resources)
 //          → end turn. A roll produces for every tile with that number:
-//          town +1, city +2 of the tile's resource. There is NO robber; 7 is a
-//          normal number. First to 10 points wins.
+//          town or city +1 of the tile's resource, and +1 for every worker its
+//          player has there. There is NO robber; 7 is a normal number. First to
+//          10 points wins.
+// WORKERS (our own rule) — a player's workers belong to the whole empire, not to an
+//          island. Every town and every city brings one when it is built, and 5
+//          food (bread 1, cheese 2) in the food basket make a new one.
+//          Towns have room for 3 workers and cities for 6; that room is used up
+//          by workers on the tiles around them, at most 3 per player and tile.
+//          Crystals in the loyalty chest (2 = 1 loyalty) protect against rivals:
+//          once per turn a player may win over somebody else's worker for
+//          round(loyalty) + 1 crystals. Basket and chest are fed from any island.
 // WEATHER (our own rule) — with every roll there is a chance (easy 3 %,
 //          medium 10 %, hard 20 %; chosen in the start menu) that bad weather strikes one tile showing the
 //          rolled number: every player with a settlement there loses half
-//          (rounded down) of that tile's resource, and the tile produces
-//          nothing for 3 full rounds.
+//          (rounded down) of that tile's resource, may lose one of their workers
+//          there (1 in 3), and the tile produces nothing for 3 full rounds.
 //
 //   TOWN  land corner, never next to another settlement; in MAIN it must touch
 //         one of the player's own roads.
@@ -37,13 +46,15 @@
 import { t } from '../i18n.js';
 
 export const SUPPLY = { road: 15, town: 6, city: 6, ship: 4 };
+// Internal keys of the goods. They are older than the names on screen and stay as they are, so that saved
+// games keep working: wood = timber, brick = pottery, wool = cheese, grain = bread, ore = crystal (icons.js).
 export const RESOURCES = ['wood', 'brick', 'wool', 'grain', 'ore'];
 export const TILE_RESOURCE = { forest: 'wood', hills: 'brick', pasture: 'wool', field: 'grain', mountains: 'ore' };
 export const COSTS = {
-  road: { wood: 1, brick: 1 },
-  town: { wood: 1, brick: 1, wool: 1, grain: 1 },
-  city: { grain: 2, ore: 3 },
-  ship: { wood: 2, wool: 1 },
+  road: { wood: 1, grain: 1 },
+  town: { wood: 1, brick: 1, grain: 1 },
+  city: { ore: 2, brick: 2, wool: 2 },
+  ship: { wood: 1, brick: 1 },
 };
 export const ISLAND_POINTS = 2;     // for every island (besides the main one) with a settlement
 export const WIN_POINTS = 10;       // default; players choose it in the start menu (game.winPoints)
@@ -60,6 +71,13 @@ export const WEATHER = {
 export const WEATHER_LEVELS = { easy: 0.03, medium: 0.10, hard: 0.20 };
 export const WEATHER_DEFAULT = 'medium';
 export const WEATHER_ROUNDS = 3;
+export const WORKER_ROOM = { town: 3, city: 6 };  // workers a settlement has room for
+export const WORKERS_PER_TILE = 3;                // per player
+export const BUILD_WORKERS = 1;                   // new workers with every town and every city (starting towns too)
+export const FOOD = { grain: 1, wool: 2 };        // what goods count in the food basket
+export const WORKER_FOOD = 5;                     // food for a new worker
+export const LOYALTY_CRYSTALS = 2;                // crystals in the chest per point of loyalty
+export const WORKER_DEATH = 1 / 3;                // chance that bad weather kills one of a player's workers on the tile
 export const LONGEST_ROAD_MIN = 5;
 export const LONGEST_ROAD_POINTS = 2;
 const SETUP_ROADS = 2;
@@ -74,7 +92,7 @@ export class Game {
     if (Array.isArray(world)) world = { cells: world };
     const cells = world.cells;
     this.players = players.map((p) => {
-      const q = { ...p, supply: { ...SUPPLY }, stock: { 0: emptyRes() } };
+      const q = { ...p, supply: { ...SUPPLY }, stock: { 0: emptyRes() }, workers: { free: 0, at: {} }, food: 0, chest: 0 };
       Object.defineProperty(q, 'resources', { get() { return this.stock[0]; }, enumerable: false });
       return q;
     });
@@ -82,6 +100,7 @@ export class Game {
     this.revealed = new Set(world.revealed ?? cells.map((c, i) => i));
     this.ships = new Map();        // id -> { id, player, ci, cargo, moved }
     this.nextShip = 1;
+    this.wonOver = false;          // has the current player won over a rival's worker this turn?
     this.offers = [];              // pending trade offers { from, to, items: { island: { res: n } } }
     this.cells = cells;
     this.winPoints = winPoints;
@@ -129,12 +148,12 @@ export class Game {
    */
   serialize() {
     return {
-      players: this.players.map((p) => ({ id: p.id, name: p.name, supply: { ...p.supply }, stock: JSON.parse(JSON.stringify(p.stock)) })),
+      players: this.players.map((p) => ({ id: p.id, name: p.name, supply: { ...p.supply }, stock: JSON.parse(JSON.stringify(p.stock)), workers: { free: p.workers.free, at: { ...p.workers.at } }, food: p.food, chest: p.chest })),
       phase: this.phase, setupOrder: this.setupOrder, setupStep: this.setupStep, current: this.current,
       round: this.round, turn: this.turn, rolled: this.rolled, longestRoad: this.longestRoad,
       weather: [...this.weather], settlements: [...this.settlements], roads: [...this.roads],
       ships: [...this.ships.values()], nextShip: this.nextShip, offers: this.offers, revealed: [...this.revealed],
-      tornados: this.tornados, winPoints: this.winPoints, weatherLevel: this.weatherLevel, winner: this.winner?.id ?? null,
+      tornados: this.tornados, winPoints: this.winPoints, weatherLevel: this.weatherLevel, winner: this.winner?.id ?? null, wonOver: this.wonOver,
       placed: this.phase !== 'setup' ? [] : this.history.map((h) => ({ tool: h.tool, id: h.id, player: h.player, paid: {}, gained: h.gained, prevLongest: h.prevLongest })),
     };
   }
@@ -151,7 +170,11 @@ export class Game {
 
   /** Take over a serialize() snapshot of this same game (used by restore and for the moves of other computers). */
   adopt(data) {
-    data.players.forEach((d, i) => { const p = this.players[i]; p.supply = { ...SUPPLY, ...d.supply }; p.stock = d.stock; });
+    data.players.forEach((d, i) => { const p = this.players[i]; p.supply = { ...SUPPLY, ...d.supply }; p.stock = d.stock;
+      p.workers = d.workers ? { free: d.workers.free, at: { ...d.workers.at } } : { free: BUILD_WORKERS * data.settlements.reduce((n, [, s]) => n + (s.player !== d.id ? 0 : s.kind === 'city' ? 2 : 1), 0), at: {} }; // (older saves have none)
+      p.food = d.food ?? 0; p.chest = d.chest ?? 0;
+    });
+    this.wonOver = !!data.wonOver;
     Object.assign(this, {
       phase: data.phase, setupOrder: data.setupOrder, setupStep: data.setupStep, current: data.current,
       round: data.round, turn: data.turn ?? 1, rolled: data.rolled, longestRoad: data.longestRoad,
@@ -277,6 +300,12 @@ export class Game {
     return [];
   }
 
+  /** Does any town or castle (no matter whose) touch cell ci? Then its production building stands there. */
+  isWorked(ci) {
+    for (const vi of this.settlements.keys()) if (this.graph.vertices[vi].cells.includes(ci)) return true;
+    return false;
+  }
+
   /** Resources a corner touches: [{ cellIndex, resource }] */
   cornerYield(vi) {
     return this.graph.vertices[vi].cells
@@ -322,6 +351,7 @@ export class Game {
       p.supply.city--;
       p.supply.town++;
     }
+    if (tool !== 'road') p.workers.free += BUILD_WORKERS;
     entry.prevLongest = this.longestRoad;
     entry.extra = extra;
     this.history.push(entry);
@@ -498,6 +528,120 @@ export class Game {
     }
   }
 
+  // ---------- workers ----------
+  /** Workers a player's towns and cities have room for. */
+  workerRoom(pid) { let n = 0; for (const s of this.settlements.values()) if (s.player === pid) n += WORKER_ROOM[s.kind]; return n; }
+  workersAt(ci, pid) { return this.playerById(pid).workers.at[ci] ?? 0; }
+  workerCount(pid) { const w = this.playerById(pid).workers; return w.free + Object.values(w.at).reduce((a, b) => a + b, 0); }
+  /** Loyalty comes in halves: 3 crystals in the chest = 1.5. */
+  loyalty(pid) { return this.playerById(pid).chest / LOYALTY_CRYSTALS; }
+  /** Crystals somebody else has to pay for one of this player's workers. */
+  workerPrice(pid) { return Math.round(this.loyalty(pid)) + 1; }
+  crystals(pid) { return Object.values(this.playerById(pid).stock).reduce((t, st) => t + st.ore, 0); }
+  /** Workers can be moved all through your own turn; everything that costs goods waits for the dice. */
+  get canManage() { return this.phase === 'main' && !this.winner; }
+
+  /** Tiles where a player's workers can work at all: producing and next to one of their settlements. */
+  workTiles(pid) {
+    const out = new Set();
+    for (const [vi, s] of this.settlements) if (s.player === pid) for (const { ci } of this.cornerYield(vi)) out.add(ci);
+    return out;
+  }
+
+  /** Can the player's settlements house workers spread like this (at = { cell: n })? Every worker needs a place next to its tile. */
+  _housed(pid, at) {
+    const homes = [...this.settlements].filter(([, s]) => s.player === pid).map(([vi, s]) => ({ cells: this.graph.vertices[vi].cells, room: WORKER_ROOM[s.kind], in: [] }));
+    const settle = (ci, seen) => {
+      for (const h of homes) {
+        if (seen.has(h) || !h.cells.includes(ci)) continue;
+        seen.add(h);
+        if (h.in.length < h.room) { h.in.push(ci); return true; }
+        for (let k = 0; k < h.in.length; k++) if (h.in[k] !== ci && settle(h.in[k], seen)) { h.in[k] = ci; return true; }
+      }
+      return false;
+    };
+    return Object.entries(at).every(([ci, n]) => Array.from({ length: n }).every(() => settle(+ci, new Set())));
+  }
+
+  /** Why no (further) worker of the player fits on tile ci (null = it does). */
+  workerBlocker(ci, pid = this.player.id) {
+    const { free, at } = this.playerById(pid).workers, n = at[ci] ?? 0;
+    if (!this.workTiles(pid).has(ci)) return t('Workers need a town or city of yours next to the tile');
+    if (n >= WORKERS_PER_TILE) return t('No more than {n} of your workers fit on one tile', { n: WORKERS_PER_TILE });
+    if (!this._housed(pid, { ...at, [ci]: n + 1 })) return t('The towns and cities around this tile are full');
+    if (free <= 0) return t('You have no free worker');
+    return null;
+  }
+  /** Tiles where the current player can put a free worker now. */
+  workerSpots() { return this.canManage && this.player.workers.free > 0 ? [...this.workTiles(this.player.id)].filter((ci) => !this.workerBlocker(ci)) : []; }
+
+  /** Put a free worker on tile ci (n = 1) or take one back (n = -1). */
+  moveWorker(ci, n) {
+    const w = this.player.workers;
+    if (!this.canManage || (n > 0 ? this.workerBlocker(ci) : !w.at[ci])) return false;
+    const step = (d) => { w.free -= d; w.at[ci] = (w.at[ci] ?? 0) + d; if (!w.at[ci]) delete w.at[ci]; };
+    step(n);
+    this.history.push({ tool: 'worker', player: this.current, undo: () => step(-n) });
+    return true;
+  }
+
+  /** Why this product can't go into the food basket or the loyalty chest (null = it can). */
+  basketBlocker(res, island = 0) {
+    const p = this.player;
+    if (!this.canManage || !this.rolled) return t('Roll the dice first');
+    if (!(FOOD[res] || res === 'ore') || this.stockOf(p.id, island)[res] <= 0) return t('Not enough goods');
+    if (FOOD[res] && this.workerCount(p.id) >= this.workerRoom(p.id)) return t('Your towns and cities have no room for another worker');
+    return null;
+  }
+  /** Bread or cheese into the food basket. Returns { born } or null. */
+  feed(res, island = 0) {
+    if (!FOOD[res] || this.basketBlocker(res, island)) return null;
+    const p = this.player, st = this.stockOf(p.id, island), before = p.food;
+    st[res]--; p.food += FOOD[res];
+    const born = p.food >= WORKER_FOOD ? 1 : 0;
+    if (born) { p.food -= WORKER_FOOD; p.workers.free++; }
+    this.history.push({ tool: 'feed', player: this.current, undo: () => { st[res]++; p.food = before; p.workers.free -= born; } });
+    return { born };
+  }
+  /** One crystal into the loyalty chest. */
+  fillChest(island = 0) {
+    if (this.basketBlocker('ore', island)) return false;
+    const p = this.player, st = this.stockOf(p.id, island);
+    st.ore--; p.chest++;
+    this.history.push({ tool: 'chest', player: this.current, undo: () => { st.ore++; p.chest--; } });
+    return true;
+  }
+
+  /** Why the current player can't win over a worker of `pid` on tile ci (null = they can). */
+  winOverBlocker(ci, pid) {
+    const me = this.player;
+    if (!this.canManage || !this.rolled) return t('Roll the dice first');
+    if (pid === me.id || !this.workersAt(ci, pid)) return t('There is no worker to win over');
+    if (this.wonOver) return t('You can win over one worker per turn');
+    if (this.workerCount(me.id) >= this.workerRoom(me.id)) return t('Your towns and cities have no room for another worker');
+    if (this.crystals(me.id) < this.workerPrice(pid)) return t('You need {n} crystal(s) for that', { n: this.workerPrice(pid) });
+    return null;
+  }
+  /** Pay the worker's price (from the tile's island first, then the others); the worker joins the current player's free ones. */
+  winOver(ci, pid) {
+    if (this.winOverBlocker(ci, pid)) return null;
+    const me = this.player, price = this.workerPrice(pid), from = this.playerById(pid).workers;
+    const isl = this.cells[ci].island ?? 0, paid = [];
+    let due = price;
+    for (const i of [isl, ...Object.keys(me.stock).map(Number).filter((x) => x !== isl)]) {
+      const st = this.stockOf(me.id, i), n = Math.min(due, st.ore);
+      if (n) { st.ore -= n; due -= n; paid.push([st, n]); }
+    }
+    if (!--from.at[ci]) delete from.at[ci];
+    me.workers.free++;
+    this.wonOver = true;
+    this.history.push({ tool: 'winover', player: this.current, undo: () => {
+      for (const [st, n] of paid) st.ore += n;
+      from.at[ci] = (from.at[ci] ?? 0) + 1; me.workers.free--; this.wonOver = false;
+    } });
+    return { price };
+  }
+
   undo() {
     const h = this.history.pop();
     if (!h) return false;
@@ -506,6 +650,7 @@ export class Game {
     if (h.tool === 'road') { this.roads.delete(h.id); p.supply.road++; }
     if (h.tool === 'town') { this.settlements.delete(h.id); p.supply.town++; }
     if (h.tool === 'city') { this.settlements.set(h.id, { player: p.id, kind: 'town' }); p.supply.city++; p.supply.town--; }
+    if (h.tool === 'town' || h.tool === 'city') p.workers.free -= BUILD_WORKERS;
     for (const [r, n] of Object.entries(h.paid)) p.resources[r] += n;
     for (const [r, n] of Object.entries(h.gained)) p.resources[r] -= n;
     for (const fn of (h.extra ?? []).reverse()) fn();
@@ -536,6 +681,7 @@ export class Game {
     const a = 1 + Math.floor(rand() * 6), b = 1 + Math.floor(rand() * 6), sum = a + b;
     const storm = rand() < WEATHER_LEVELS[this.weatherLevel]; // hidden weather check
     this.rolled = { a, b, sum };
+    this.history = []; // (workers moved before the roll stay)
     const events = [];
     // --- weather event (before production: the struck tile yields nothing) ---
     let weather = null;
@@ -555,7 +701,13 @@ export class Game {
           return { pid, res: w.res, n, island: isl };
         });
         this.weather.set(ci, { ...w, turnsLeft: WEATHER_ROUNDS * this.players.length });
-        weather = { ci, ...w, losses };
+        const deaths = [...losers.keys()].filter((pid) => {
+          const at = this.playerById(pid).workers.at;
+          if (!at[ci] || rand() >= WORKER_DEATH) return false;
+          if (!--at[ci]) delete at[ci];
+          return true;
+        });
+        weather = { ci, ...w, losses, deaths };
       } else weather = { ci: -1 }; // event rolled, but no tile with weather shows that number
     }
     this.rolled.weather = weather;
@@ -563,11 +715,17 @@ export class Game {
       for (const [vi, s] of this.settlements) {
         for (const { ci, res } of this.cornerYield(vi)) {
           if (this.cells[ci].number !== sum || this.weather.has(ci)) continue;
-          const n = s.kind === 'city' ? 2 : 1;
           const island = this.cells[ci].island ?? 0;
-          this.stockOf(s.player, island)[res] += n;
-          events.push({ vi, ci, pid: s.player, res, n, island });
+          this.stockOf(s.player, island)[res] += 1;
+          events.push({ vi, ci, pid: s.player, res, n: 1, island });
         }
+      }
+      for (const p of this.players) for (const [key, n] of Object.entries(p.workers.at)) {
+        const ci = +key, res = TILE_RESOURCE[this.cells[ci].type];
+        if (this.cells[ci].number !== sum || this.weather.has(ci)) continue;
+        const island = this.cells[ci].island ?? 0;
+        this.stockOf(p.id, island)[res] += n;
+        events.find((e) => e.ci === ci && e.pid === p.id).n += n; // (workers always have a settlement of their player next to them)
       }
     }
     return { a, b, sum, weather, events };
@@ -588,6 +746,7 @@ export class Game {
     if (this.endTurnBlocker()) return false;
     this.history = [];
     this.rolled = null;
+    this.wonOver = false;
     for (const s of this.ships.values()) { s.moved = false; s.fresh = false; s.robbed = false; }
     this.turn++;
     if (this.phase === 'setup') {

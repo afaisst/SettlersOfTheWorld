@@ -1,4 +1,4 @@
-// MOUNTAINS tile (resource: ore).
+// MOUNTAINS tile (product: crystal).
 // Natural-looking massif generated the way terrain tools do it:
 //   1. an elongated, curving, irregular footprint (centred or toward one side),
 //   2. domain-warped ridged noise for branching ridges and uneven summits,
@@ -13,6 +13,7 @@ import { createHexTerrainGeometry, createTileBody, edgeFalloff, hexNorm } from '
 import { getMaterials, buildInstanced, createScatter } from './materials.js';
 import { coniferGeometry } from './props.js';
 import { createHawks } from './hawks.js';
+import { createWorks } from './works.js';
 
 const GRID = 129; // heightmap resolution (cells span the tile's bounding square)
 
@@ -189,10 +190,14 @@ export function createMountainsTile({ seed = 1, radius = 0.97 } = {}) {
   const hawks = createHawks(rand, peak, 1 + Math.floor(rand() * 3));
   group.add(hawks.group);
 
+  const works = createWorks('mountains', { group, heightFn, radius, seed });
+
   return {
     group,
     type: 'mountains',
-    update(time) { hawks.update(time); },
-    dispose() { disposables.forEach((g) => g.dispose()); },
+    update(time, dt) { hawks.update(time); works.update(dt); },
+    dispose() { disposables.forEach((g) => g.dispose()); works.dispose(); },
+    setWorked: works.setWorked,
+    setStopped: works.setStopped,
   };
 }

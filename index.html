@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Settlers of the World</title>
+  <title>Sailors of the World</title>
   <link rel="stylesheet" href="./vendor/fonts/fredoka.css" />
   <link rel="stylesheet" href="./css/game.css" />
   <script type="importmap">
@@ -21,7 +21,7 @@
   <!-- ===================== START MENU ===================== -->
   <div id="menu" data-mode="local">
     <div class="menu-card">
-      <h1 class="title" id="title" data-i18n>Settlers of the World</h1>
+      <h1 class="title" id="title" data-i18n>Sailors of the World</h1>
       <p class="subtitle" data-i18n>Build towns, raise castles, rule the island!</p>
       <div class="lang-switch seg" id="langSwitch" aria-label="Language"></div>
 
@@ -89,7 +89,7 @@
             <option value="fast" data-i18n>Fast</option>
           </select>
         </label>
-        <button class="btn btn-tiny btn-ghost only-local" id="debugBtn" title="Start without fog of war and with 100 of every resource" data-i18n data-i18n-title>Debug game</button>
+        <button class="btn btn-tiny btn-ghost only-local" id="debugBtn" title="Start without fog of war and with 100 of every product" data-i18n data-i18n-title>Debug game</button>
         <a href="#" id="openWorkshop" data-i18n>Tile workshop</a>
       </div>
     </div>
@@ -100,8 +100,13 @@
   <div id="hud" hidden>
     <div id="resCol">
       <div class="hud-card" id="resources">
-        <div class="card-title"><span>Resources</span><button class="btn btn-tiny btn-ghost" id="allResBtn" title="Your goods on every island" data-i18n data-i18n-title>All islands</button></div>
+        <div class="card-title"><span>Goods</span><button class="btn btn-tiny btn-ghost" id="allResBtn" title="Your goods on every island" data-i18n data-i18n-title>All islands</button></div>
         <div id="resourceList" class="res-list"></div>
+        <div class="card-note"></div>
+      </div>
+      <div class="hud-card" id="workers" hidden>
+        <div class="card-title"><span data-i18n>Workers</span><span id="workerCount"></span></div>
+        <div class="crew"></div>
         <div class="card-note"></div>
       </div>
       <div class="hud-card" id="islandRes" hidden>
@@ -140,7 +145,7 @@
 
   <!-- ===================== TILE WORKSHOP (dev view) ===================== -->
   <div id="panel" hidden>
-    <h1>Settlers of the World · Tiles</h1>
+    <h1>Sailors of the World · Tiles</h1>
     <label for="tileType">Tile type</label>
     <select id="tileType"></select>
     <label for="layout">Layout</label>
@@ -160,6 +165,8 @@
       <option value="balanced">Balanced</option>
       <option value="fast">Fast</option>
     </select>
+    <div class="row"><input id="worked" type="checkbox" checked /><label for="worked" style="margin:0">Production buildings</label></div>
+    <div class="row"><input id="stopped" type="checkbox" /><label for="stopped" style="margin:0">Stopped by bad weather</label></div>
     <div class="row"><input id="autorotate" type="checkbox" /><label for="autorotate" style="margin:0">Auto-rotate</label></div>
     <button id="reseed">New random tiles</button>
     <button id="backToMenu">← Back to menu</button>

@@ -7,11 +7,11 @@ import { createHillsTile } from './hills.js';
 import { createWaterTile } from './water.js';
 
 export const TILE_TYPES = {
-  forest: { label: 'Forest (wood)', build: createForestTile, ready: true },
-  pasture: { label: 'Pasture (sheep)', build: createPastureTile, ready: true },
-  field: { label: 'Field (grain)', build: createFieldTile, ready: true },
-  mountains: { label: 'Mountains (ore)', build: createMountainsTile, ready: true },
-  hills: { label: 'Hills (brick)', build: createHillsTile, ready: true },
+  forest: { label: 'Forest (timber)', build: createForestTile, ready: true },
+  pasture: { label: 'Pasture (cheese)', build: createPastureTile, ready: true },
+  field: { label: 'Field (bread)', build: createFieldTile, ready: true },
+  mountains: { label: 'Mountains (crystal)', build: createMountainsTile, ready: true },
+  hills: { label: 'Hills (pottery)', build: createHillsTile, ready: true },
   water: { label: 'Water (sea)', build: createWaterTile, ready: true },
 };
 

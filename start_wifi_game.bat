@@ -1,7 +1,7 @@
 @echo off
-rem Double-click to host a Settlers of the World game for the other computers on the same WiFi (Windows).
+rem Double-click to host a Sailors of the World game for the other computers on the same WiFi (Windows).
 rem It runs multiplayer\host.cs with the PowerShell that comes with Windows; nothing is installed.
-title Settlers of the World - WiFi game
+title Sailors of the World - WiFi game
 cd /d "%~dp0"
 if not exist "multiplayer\host.cs" (
   echo.

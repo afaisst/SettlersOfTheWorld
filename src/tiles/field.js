@@ -1,4 +1,4 @@
-// FIELD tile (resource: grain).
+// FIELD tile (product: bread).
 // Flat farmland split by dirt tracks into parcels. Most parcels are ripe,
 // golden wheat in rows that ripple in the wind; others may be less ripe or
 // already harvested (stubble + round bales). Optional farmstead with barn and
@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { mulberry32, createNoise2D, fbm, lerp, clamp, smoothstep } from '../core/noise.js';
 import { createHexTerrainGeometry, createTileBody, edgeFalloff, hexNorm } from './hexGeometry.js';
 import { getMaterials, buildInstanced, createScatter } from './materials.js';
+import { createWorks } from './works.js';
 import {
   wheatClumpGeometry, grassTuftGeometry, flowerGeometry, siloGeometry, roundBaleGeometry,
   hutGeometry, deciduousGeometry, bushGeometry,
@@ -103,6 +104,7 @@ export function createFieldTile({ seed = 1, radius = 0.97 } = {}) {
     barn.position.set(bx, heightFn(bx, bz) - 0.003, bz);
     barn.rotation.y = face + (rand() - 0.5) * 0.5;
     barn.scale.set(0.15, 0.15, 0.17);
+    barn.name = 'barn';
     barn.castShadow = barn.receiveShadow = true;
     group.add(barn);
     const nSilo = 1; // one granary per farmstead
@@ -177,12 +179,58 @@ export function createFieldTile({ seed = 1, radius = 0.97 } = {}) {
     }
   }
 
+  // ---------- Before anybody farms here: tall golden wild grass, no parcels or tracks ----
+  // (its own random numbers and the same golden tone, so the field looks as before once it is farmed)
+  const wrand = mulberry32(seed * 57 + 5);
+  const wild = createScatter(wrand, heightFn);
+  const wildGrass = [
+    grassTuftGeometry(41, { blades: 6, base: '#94762c', tip: '#f0c651' }),
+    grassTuftGeometry(42, { blades: 6, base: '#8c762e', tip: '#deb850' }),
+  ];
+  for (let i = 0; i < 5200; i++) {
+    const x = (wrand() * 2 - 1) * radius, z = (wrand() * 2 - 1) * radius;
+    if (hexNorm(x, z, radius) > 0.975) continue;
+    const tall = clamp(0.6 + noise(x * 3 + 8, z * 3) * 0.7, 0.3, 1.2);
+    const k = noise(x * 2.2 - 30, z * 2.2) > 0.25 ? 1 : 0;
+    tint.setScalar(0.85 + wrand() * 0.3);
+    wild.add(`wheatgrass${k}`, wildGrass[k], m.grass, null, x, z, (0.013 + wrand() * 0.012) * tall, { tilt: 0.35, castShadow: false, color: tint.clone(), yOffset: -0.05, sx: 1.8, sz: 1.8 });
+  }
+  for (let i = 0; i < 300; i++) {
+    const x = (wrand() * 2 - 1) * radius, z = (wrand() * 2 - 1) * radius;
+    if (hexNorm(x, z, radius) > 0.95 || noise(x * 4 + 60, z * 4) < 0.1) continue;
+    wild.add('wildflower', flowerGeometry(), m.flower, null, x, z, 0.018 + wrand() * 0.007, { tilt: 0.3, castShadow: false, color: wrand() < 0.6 ? poppy : cornflower });
+  }
+  const farmedColors = terrainGeo.attributes.color, wildColors = farmedColors.clone();
+  {
+    const p = terrainGeo.attributes.position, gold = new THREE.Color('#b98f35'), olive = new THREE.Color('#9a8136');
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i);
+      if (hexNorm(x, z, radius) > 1.0) continue; // (the rim keeps its colour)
+      c.lerpColors(gold, olive, clamp(0.4 + noise(x * 2.4 + 15, z * 2.4) * 0.9, 0, 1)).multiplyScalar(0.92 + noise(x * 10, z * 10) * 0.12);
+      c.lerp(edge, smoothstep(0.93, 1.0, hexNorm(x, z, radius)) * 0.7);
+      wildColors.setXYZ(i, c.r, c.g, c.b);
+    }
+  }
+
   buildInstanced(scatter.buckets, group);
+  const wildMeshes = Object.values(buildInstanced(wild.buckets, group));
+
+  const works = createWorks('field', {
+    group, heightFn, radius, seed,
+    avoid: farm ? [farm] : [],
+    manMade: (o) => /^(barn|silo|bale|wheat\d|stubble|flower)/.test(o.name),
+    onWorked: (on) => {
+      for (const w of wildMeshes) w.visible = !on;
+      terrainGeo.setAttribute('color', on ? farmedColors : wildColors);
+    },
+  });
 
   return {
     group,
     type: 'field',
-    update() {},
-    dispose() { disposables.forEach((g) => g.dispose()); },
+    update(time, dt) { works.update(dt); },
+    dispose() { disposables.forEach((g) => g.dispose()); works.dispose(); },
+    setWorked: works.setWorked,
+    setStopped: works.setStopped,
   };
 }
