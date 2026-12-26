@@ -8,12 +8,12 @@ watch out for pirates and tornados.
 Runs right in your browser: no install, no account, no build step.
 
 <p align="center">
-  <a href="https://afaisst.github.io/SettlersOfTheWorld/"><img src="https://img.shields.io/badge/%E2%96%B6%20Play%20now-in%20your%20browser-ff7f66?style=for-the-badge" alt="Play now" height="44" /></a>
+  <a href="https://afaisst.github.io/SailorsOfTheWorld/"><img src="https://img.shields.io/badge/%E2%96%B6%20Play%20now-in%20your%20browser-ff7f66?style=for-the-badge" alt="Play now" height="44" /></a>
 </p>
 
 <p align="center">
-  <a href="https://afaisst.github.io/SettlersOfTheWorld/">afaisst.github.io/SettlersOfTheWorld</a>
-  &nbsp;·&nbsp; <a href="https://afaisst.github.io/SettlersOfTheWorld/help.html">How to play</a>
+  <a href="https://afaisst.github.io/SailorsOfTheWorld/">afaisst.github.io/SailorsOfTheWorld</a>
+  &nbsp;·&nbsp; <a href="https://afaisst.github.io/SailorsOfTheWorld/help.html">How to play</a>
   &nbsp;·&nbsp; <a href="#play-over-wifi">Play over WiFi</a>
   &nbsp;·&nbsp; <a href="#play-offline">Play offline</a>
 </p>
@@ -48,7 +48,7 @@ Runs right in your browser: no install, no account, no build step.
 
 ## Play online
 
-Open **<https://afaisst.github.io/SettlersOfTheWorld/>** in a recent desktop browser with WebGL (Chrome, Edge,
+Open **<https://afaisst.github.io/SailorsOfTheWorld/>** in a recent desktop browser with WebGL (Chrome, Edge,
 Firefox or Safari) and click **Play!**. Saved games are kept in your browser.
 Online you take turns at one computer; for a game over WiFi one of you has to
 download the game.
@@ -95,8 +95,8 @@ small local web server.
 1. **Download** the game, either with git:
 
    ```bash
-   git clone https://github.com/afaisst/SettlersOfTheWorld.git
-   cd SettlersOfTheWorld
+   git clone https://github.com/afaisst/SailorsOfTheWorld.git
+   cd SailorsOfTheWorld
    ```
 
    or with **Code ▸ Download ZIP** on the GitHub page, then unzip it.
@@ -130,7 +130,7 @@ the offline copy (and the other way round).
 
 ## How to play
 
-Click **How to play** in the start menu (or open [the rules page](https://afaisst.github.io/SettlersOfTheWorld/help.html)) for the full,
+Click **How to play** in the start menu (or open [the rules page](https://afaisst.github.io/SailorsOfTheWorld/help.html)) for the full,
 illustrated rules. The numbers on that page (costs, points, chances, supplies)
 are read straight from the game code, so they are always current.
 

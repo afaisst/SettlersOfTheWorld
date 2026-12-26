@@ -9,7 +9,7 @@ import { WEATHER_LEVELS } from '../game/game.js';
 import { t, lang } from '../i18n.js';
 
 const ME_KEY = 'sotw-netme';
-const ZIP = 'https://github.com/afaisst/SettlersOfTheWorld/archive/refs/heads/main.zip';
+const ZIP = 'https://github.com/afaisst/SailorsOfTheWorld/archive/refs/heads/main.zip';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const colorOf = (id) => PLAYERS[id]?.color ?? '#ccc';
