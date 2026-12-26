@@ -4,7 +4,7 @@
 // the players' moves on. THE MESSAGES ARE DESCRIBED AT THE TOP OF host.pl - whatever is changed there has to be changed here
 // too. Saved games have the same format, so they can be copied between the two.
 //
-// Nothing has to be installed: start_wifi_game.bat lets Windows PowerShell compile and run this file (Add-Type). That compiler
+// Nothing has to be installed: start.bat lets Windows PowerShell compile and run this file (Add-Type). That compiler
 // knows C# 5 and .NET Framework 4, so no newer language features here. Please keep this file plain ASCII.
 using System;
 using System.Collections.Generic;

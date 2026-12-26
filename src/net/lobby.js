@@ -154,7 +154,7 @@ export class Lobby {
       ${web ? `<p class="net-warn">${t('On this web page only “Same computer” works. For a game over WiFi, one of you downloads the game and hosts it.')}</p>` : ''}
       <p>${t('Two to four people play together, each on their own computer in the same WiFi. One computer is the host:')}</p>
       <ol>${web ? `<li><a href="${ZIP}">${t('Download the game')}</a> ${t('on the host computer (Mac, Windows or Linux) and unpack it.')}</li>` : ''}
-        <li>${t('In the game folder on the host computer, double-click <b>start.command</b> (Mac) or <b>start_wifi_game.bat</b> (Windows). The game opens in the browser.')}</li>
+        <li>${t('In the game folder on the host computer, double-click <b>start.command</b> (Mac) or <b>start.bat</b> (Windows). The game opens in the browser.')}</li>
         <li>${t('The others open the address it shows in their browser. They need no files and no internet.')}</li>
         <li>${t('Everybody joins with a name, and the host starts the game.')}</li></ol>
       <p>${t('If macOS blocks the file the first time, allow it in System Settings → Privacy & Security → Open Anyway. If Windows asks about the firewall, click “Allow access”.')}</p>

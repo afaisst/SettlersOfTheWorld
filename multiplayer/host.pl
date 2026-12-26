@@ -7,7 +7,7 @@
 # Nothing goes to the internet. Only the game's own files are served (never .git, saved games, ...).
 #
 # Start it with start.command (double-click) or:  perl multiplayer/host.pl [port] [--no-browser]
-# It needs only Perl with its standard modules, which is part of macOS and Linux. On Windows, start_wifi_game.bat runs host.cs
+# It needs only Perl with its standard modules, which is part of macOS and Linux. On Windows, start.bat runs host.cs
 # instead, the same program in C#: whatever is changed here has to be changed there too.
 #
 # --- messages (one per line, parts separated by tabs), POST /mp/send?id=<token> ---

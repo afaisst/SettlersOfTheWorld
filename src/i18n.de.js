@@ -270,7 +270,7 @@ export const DE = {
   'Two to four people play together, each on their own computer in the same WiFi. One computer is the host:': 'Zwei bis vier Leute spielen zusammen, jeder am eigenen Computer im selben WLAN. Ein Computer ist der Gastgeber:',
   'Download the game': 'Lade das Spiel',
   'on the host computer (Mac, Windows or Linux) and unpack it.': 'auf den Computer des Gastgebers (Mac, Windows oder Linux) herunter und entpacke es.',
-  'In the game folder on the host computer, double-click <b>start.command</b> (Mac) or <b>start_wifi_game.bat</b> (Windows). The game opens in the browser.': 'Doppelklicke dort im Spielordner auf <b>start.command</b> (Mac) oder <b>start_wifi_game.bat</b> (Windows). Das Spiel öffnet sich im Browser.',
+  'In the game folder on the host computer, double-click <b>start.command</b> (Mac) or <b>start.bat</b> (Windows). The game opens in the browser.': 'Doppelklicke dort im Spielordner auf <b>start.command</b> (Mac) oder <b>start.bat</b> (Windows). Das Spiel öffnet sich im Browser.',
   'The others open the address it shows in their browser. They need no files and no internet.': 'Die anderen öffnen die angezeigte Adresse in ihrem Browser. Sie brauchen keine Dateien und kein Internet.',
   'Everybody joins with a name, and the host starts the game.': 'Alle machen mit einem Namen mit, und der Gastgeber startet das Spiel.',
   'If macOS blocks the file the first time, allow it in System Settings → Privacy & Security → Open Anyway. If Windows asks about the firewall, click “Allow access”.': 'Falls macOS die Datei beim ersten Mal blockiert, erlaube sie unter Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen. Falls Windows wegen der Firewall fragt, klicke auf „Zugriff zulassen“.',

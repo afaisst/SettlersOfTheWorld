@@ -6,7 +6,7 @@ cd /d "%~dp0"
 if not exist "multiplayer\host.cs" (
   echo.
   echo   The game files are missing. Unpack the whole ZIP file first ^(right-click, "Extract All"^),
-  echo   then double-click start_wifi_game.bat in the unpacked folder.
+  echo   then double-click start.bat in the unpacked folder.
   echo.
   pause
   exit /b 1
